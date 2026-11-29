@@ -10,7 +10,7 @@ function readText(relPath) {
 }
 
 // 1. Validasi berkas JSON
-['package.json', 'public/manifest.webmanifest', 'vercel.json'].forEach(function (file) {
+['package.json', 'public/manifest.webmanifest'].forEach(function (file) {
   const raw = readText(file);
   JSON.parse(raw);
 });

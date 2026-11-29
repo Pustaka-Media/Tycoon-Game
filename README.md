@@ -64,8 +64,7 @@ npm test        # Smoke test (Node test runner, ESM)
 ├── scripts/build.js               # Perakit index.html
 ├── scripts/lint.js                # Pemeriksa statis
 ├── server.js                      # Peladen Express statis (port 3000)
-├── tests/smoke.test.js            # Smoke test otomatis
-└── vercel.json                    # Konfigurasi hosting statis Vercel
+└── tests/smoke.test.js            # Smoke test otomatis
 ```
 
 ## 3. ATURAN UTAMA — Satu Tab = Satu Folder
@@ -91,7 +90,7 @@ Ikuti langkah ini berurutan, tanpa penyimpangan:
 5. **Ikon baru:** tambahkan sebagai `<symbol>` di sprite `public/index.template.html`, lalu `npm run build`; ikon UI harus SVG, bukan PNG.
 6. **File statis baru** (gambar/ilustrasi — taruh di folder tab atau `public/assets/images/`): daftarkan di `CORE_ASSETS` pada `public/sw.js` dan naikkan `CACHE_NAME` bila harus tersedia saat offline.
 7. **Verifikasi:** `npm run lint` dan `npm test` harus lulus. Bila gagal, perbaiki sampai hijau sebelum commit.
-8. **Commit & push** ke branch aktif; setelah push, **selalu tampilkan URL preview deployment branch Vercel di chat** ke user.
+8. **Commit & push** ke branch aktif sesuai instruksi user, lalu tampilkan hasil perubahan kepada user.
 9. **Balas user dalam Bahasa Indonesia.**
 
 ### Kapan boleh keluar dari folder tab?
@@ -107,7 +106,7 @@ Hanya dalam tiga kasus ini, dan tetap dicatat di commit:
 - ❌ Mengedit `public/index.html` manual.
 - ❌ Menambah *framework* / *library* / dependensi runtime.
 - ❌ Mengubah struktur Save Schema (`localStorage` key `business_simulator_save_v1`, versi 2) atau menghapus migrasi v1 → v2 — pemain nyata menyimpan progres di situ.
-- ❌ Mengubah pengaturan Vercel, *environment variables*, atau *workflow* GitHub tanpa **persetujuan eksplisit** user.
+- ❌ Mengubah *environment variables* atau *workflow* GitHub tanpa **persetujuan eksplisit** user.
 - ❌ Pindah branch / push ke branch lain; kerja selalu di branch aktif.
 - ❌ Memulai fitur besar tanpa persetujuan (modul Usaha dan katalog Item masih dalam tahap perencanaan).
 - ❌ Menambahkan satu kata pun Bahasa Inggris ke UI, teks aksesibilitas, atau dokumen — lihat **Bagian 5A**.

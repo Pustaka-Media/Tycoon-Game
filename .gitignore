@@ -5,9 +5,6 @@ node_modules/
 coverage/
 dist/
 
-# Vercel
-.vercel/
-
 # Environment & Logs
 .env
 .env.*

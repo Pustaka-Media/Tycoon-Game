@@ -50,7 +50,7 @@ export function renderBusinessCompanies() {
     const income = document.createElement('div');
     income.className = 'business-company-card__income';
     const amount = document.createElement('strong');
-    amount.textContent = 'Rp' + formatCurrencyValue(business.incomePerHour || 0);
+    amount.textContent = '$' + formatCurrencyValue(business.incomePerHour || 0);
     const unit = document.createElement('span');
     unit.textContent = 'per jam';
     income.appendChild(amount);

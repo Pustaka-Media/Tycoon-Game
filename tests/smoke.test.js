@@ -622,5 +622,40 @@ test('crypto-forex: memisahkan yield nol untuk Kripto & Forex vs dividen Saham s
   assert.equal(game.getTotalInvestmentHourlyYield(), 0);
 });
 
+test('Tab Investasi bertindak sebagai tombol kembali ke halaman sebelumnya tanpa tombol panah sudut', function () {
+  const rootDir = path.resolve(__dirname, '..');
+  const investingHtml = fs.readFileSync(
+    path.join(rootDir, 'public/assets/tabs/investing/investing.html'),
+    'utf8'
+  );
+  assert.equal(investingHtml.includes('detail-back-btn'), false);
+  assert.equal(investingHtml.includes('category-back-btn'), false);
+  assert.equal(investingHtml.includes('alloc-legend'), false);
+
+  const prevTab = game.state.activeTab;
+  const prevAsset = game.state.selectedAssetId;
+  try {
+    game.state.activeTab = 'Earnings';
+    game.state.selectedAssetId = 'saham_nvidia';
+    assert.equal(game.stepBackInvestingNavigation(), false);
+    assert.equal(game.state.selectedAssetId, 'saham_nvidia');
+
+    game.state.activeTab = 'Investing';
+    assert.equal(game.stepBackInvestingNavigation(), true);
+    assert.equal(game.state.selectedAssetId, null);
+    assert.equal(game.stepBackInvestingNavigation(), false);
+  } finally {
+    game.state.activeTab = prevTab;
+    game.state.selectedAssetId = prevAsset;
+  }
+
+  const businessHtml = fs.readFileSync(
+    path.join(rootDir, 'public/assets/tabs/business/business.html'),
+    'utf8'
+  );
+  assert.equal(businessHtml.includes('business-category-back'), false);
+  assert.equal(businessHtml.includes('business-category-topbar'), false);
+});
+
 
 

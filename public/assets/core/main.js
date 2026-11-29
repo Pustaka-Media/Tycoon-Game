@@ -39,9 +39,15 @@ import {
   renderInvestingScreen,
   renderAssetDetailScreen,
   resetInvestingNavigation,
+  stepBackInvestingNavigation,
   bindInvestingEvents
 } from '../tabs/investing/investing.js';
-import { renderBusinessCompanies, bindBusinessEvents } from '../tabs/business/business.js';
+import {
+  renderBusinessCompanies,
+  resetBusinessNavigation,
+  stepBackBusinessNavigation,
+  bindBusinessEvents
+} from '../tabs/business/business.js';
 import { renderItemsTab } from '../tabs/items/items.js';
 import { renderProfileStats, bindProfileEvents } from '../tabs/profile/profile.js';
 
@@ -258,10 +264,7 @@ export function switchTab(tabName) {
     businessScreen.hidden = true;
     businessScreen.classList.remove('screen--active');
   }
-  if (businessCategoryScreen) {
-    businessCategoryScreen.hidden = true;
-    businessCategoryScreen.classList.remove('screen--active');
-  }
+  resetBusinessNavigation();
   if (investingScreen) {
     investingScreen.hidden = true;
     investingScreen.classList.remove('screen--active');
@@ -299,9 +302,18 @@ function bindGlobalEvents() {
   navTabs.forEach(function (tabBtn) {
     tabBtn.addEventListener('click', function () {
       const targetTab = tabBtn.getAttribute('data-tab');
-      if (targetTab) {
-        switchTab(targetTab);
+      if (!targetTab) return;
+      if (targetTab === 'Investing' && state.activeTab === 'Investing') {
+        if (stepBackInvestingNavigation()) {
+          return;
+        }
       }
+      if (targetTab === 'Business' && state.activeTab === 'Business') {
+        if (stepBackBusinessNavigation()) {
+          return;
+        }
+      }
+      switchTab(targetTab);
     });
   });
 

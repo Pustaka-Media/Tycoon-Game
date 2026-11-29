@@ -10,10 +10,13 @@ const businessScreen = getEl('business-screen');
 const businessStartBtn = getEl('business-start-btn');
 const businessCompanyList = getEl('business-company-list');
 const businessCategoryScreen = getEl('business-category-screen');
-const businessCategoryBack = getEl('business-category-back');
 const businessCategoryGrid = getEl('business-category-grid');
+const roadmapModal = getEl('roadmap-modal');
+const resetModal = getEl('reset-modal');
+const offlineModal = getEl('offline-modal');
 
 let selectedBusinessCategory = null;
+let isBusinessCategoryOpen = false;
 
 /**
  * Menampilkan hanya kategori usaha yang benar-benar dimiliki pemain.
@@ -61,6 +64,39 @@ export function renderBusinessCompanies() {
   });
 }
 
+export function closeBusinessCategoryScreen() {
+  isBusinessCategoryOpen = false;
+  if (businessCategoryScreen) {
+    businessCategoryScreen.hidden = true;
+    businessCategoryScreen.classList.remove('screen--active');
+  }
+  if (businessScreen && state.activeTab === 'Business') {
+    businessScreen.hidden = false;
+    businessScreen.classList.add('screen--active');
+    renderBusinessCompanies();
+  }
+}
+
+export function resetBusinessNavigation() {
+  isBusinessCategoryOpen = false;
+  if (businessCategoryScreen) {
+    businessCategoryScreen.hidden = true;
+    businessCategoryScreen.classList.remove('screen--active');
+  }
+}
+
+/**
+ * Mengembalikan navigasi Tab Usaha satu langkah ke dasbor Usaha
+ * ketika pengguna menekan tombol Tab Usaha lagi.
+ */
+export function stepBackBusinessNavigation() {
+  if (state.activeTab !== 'Business') return false;
+  if (isBusinessCategoryOpen || (businessCategoryScreen && !businessCategoryScreen.hidden)) {
+    closeBusinessCategoryScreen();
+    return true;
+  }
+  return false;
+}
 
 /**
  * Mendaftarkan event listener khusus tab Usaha (tombol mulai & pemilih kategori).
@@ -70,30 +106,22 @@ export function bindBusinessEvents() {
 
   if (businessStartBtn && businessCategoryScreen) {
     businessStartBtn.addEventListener('click', function () {
+      isBusinessCategoryOpen = true;
       if (businessScreen) {
         businessScreen.hidden = true;
         businessScreen.classList.remove('screen--active');
       }
       businessCategoryScreen.hidden = false;
       businessCategoryScreen.classList.add('screen--active');
+      const scrollEl = businessCategoryScreen.querySelector('.business-category-scroll');
+      if (scrollEl) {
+        scrollEl.scrollTop = 0;
+      }
       if (businessCategoryGrid) {
         businessCategoryGrid.querySelectorAll('.business-category-card').forEach(function (card) {
           card.classList.remove('is-selected');
           card.setAttribute('aria-pressed', 'false');
         });
-      }
-    });
-  }
-
-  if (businessCategoryBack) {
-    businessCategoryBack.addEventListener('click', function () {
-      if (businessCategoryScreen) {
-        businessCategoryScreen.hidden = true;
-        businessCategoryScreen.classList.remove('screen--active');
-      }
-      if (businessScreen && state.activeTab === 'Business') {
-        businessScreen.hidden = false;
-        businessScreen.classList.add('screen--active');
       }
     });
   }
@@ -110,4 +138,15 @@ export function bindBusinessEvents() {
       });
     });
   }
+
+  document.addEventListener('keydown', function (event) {
+    if (
+      event.key === 'Escape' &&
+      (!roadmapModal || roadmapModal.hidden) &&
+      (!resetModal || resetModal.hidden) &&
+      (!offlineModal || offlineModal.hidden)
+    ) {
+      stepBackBusinessNavigation();
+    }
+  });
 }

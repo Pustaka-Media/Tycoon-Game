@@ -54,13 +54,6 @@ const allocCenterSub = getEl('alloc-center-sub');
 const allocDonutCenter = getEl('alloc-donut-center');
 const donutSegmentsGroup = getEl('donut-segments');
 const donutWrap = getEl('alloc-donut-wrap') || (hasDOM ? document.querySelector('#investing-screen .donut-wrap') : null);
-const legendItems = hasDOM ? Array.from(document.querySelectorAll('[data-legend-category]')) : [];
-const legendValSaham = getEl('legend-val-Saham');
-const legendValKripto = getEl('legend-val-Kripto');
-const legendValForex = getEl('legend-val-Forex');
-const legendShareSaham = getEl('legend-share-Saham');
-const legendShareKripto = getEl('legend-share-Kripto');
-const legendShareForex = getEl('legend-share-Forex');
 const categoryBody = getEl('category-body');
 const categoryPortfolioCard = getEl('category-portfolio-card');
 const catPortfolioTitle = getEl('cat-portfolio-title');
@@ -307,16 +300,6 @@ const CAT_CARD_SHARES = {
   Kripto: catCardShareKripto,
   Forex: catCardShareForex
 };
-const LEGEND_VALS = {
-  Saham: legendValSaham,
-  Kripto: legendValKripto,
-  Forex: legendValForex
-};
-const LEGEND_SHARES = {
-  Saham: legendShareSaham,
-  Kripto: legendShareKripto,
-  Forex: legendShareForex
-};
 
 let activeCategoryScreen = null;
 let isOwnedScreenOpen = false;
@@ -398,16 +381,6 @@ function syncDonutHighlightUI() {
       segment.classList.toggle('is-dimmed', Boolean(hasFocus && cat !== focusedCat));
     });
   }
-
-  legendItems.forEach(function (btn) {
-    const cat = btn.getAttribute('data-legend-category');
-    const isPressed = Boolean(activeLegendCategory && cat === activeLegendCategory);
-    const isHighlighted = Boolean(hasFocus && cat === focusedCat);
-    const isDimmed = Boolean(hasFocus && cat !== focusedCat);
-    btn.classList.toggle('is-active', isHighlighted);
-    btn.classList.toggle('is-dimmed', isDimmed);
-    btn.setAttribute('aria-pressed', String(isPressed));
-  });
 
   if (hasFocus) {
     const catVal = donutAnimState.currentCategoryTotals[focusedIdx] || 0;
@@ -494,16 +467,8 @@ function applyDonutFrame(fractions, totalVal, shares, categoryTotals) {
 
   INVEST_CATEGORIES.forEach(function (cat, idx) {
     const shareText = formatSharePercent(shares[idx]);
-    const catVal = categoryTotals ? categoryTotals[idx] || 0 : 0;
     if (CAT_CARD_SHARES[cat]) {
       CAT_CARD_SHARES[cat].textContent = shareText + ' portofolio';
-    }
-    if (LEGEND_SHARES[cat]) {
-      LEGEND_SHARES[cat].textContent = shareText;
-    }
-    if (LEGEND_VALS[cat]) {
-      LEGEND_VALS[cat].textContent = formatUsdCompact(catVal);
-      LEGEND_VALS[cat].title = formatUsdFull(catVal);
     }
   });
 
@@ -1518,6 +1483,27 @@ export function resetInvestingNavigation() {
 }
 
 /**
+ * Mengembalikan navigasi Tab Investasi satu langkah ke halaman sebelumnya
+ * ketika pengguna menekan tombol Tab Investasi lagi.
+ */
+export function stepBackInvestingNavigation() {
+  if (state.activeTab !== 'Investing') return false;
+  if (state.selectedAssetId || (assetDetailScreen && !assetDetailScreen.hidden)) {
+    closeAssetDetail();
+    return true;
+  }
+  if (isOwnedScreenOpen || (investingOwnedScreen && !investingOwnedScreen.hidden)) {
+    closeOwnedScreen();
+    return true;
+  }
+  if (activeCategoryScreen || (investingCategoryScreen && !investingCategoryScreen.hidden)) {
+    closeCategoryScreen();
+    return true;
+  }
+  return false;
+}
+
+/**
  * Membuka layar detail aset dengan grafik kurva halus.
  */
 export function openAssetDetail(assetId) {
@@ -1586,35 +1572,6 @@ export function closeAssetDetail() {
  */
 export function bindInvestingEvents() {
   if (!hasDOM) return;
-
-  legendItems.forEach(function (btn) {
-    const cat = btn.getAttribute('data-legend-category');
-    if (!cat) return;
-
-    btn.addEventListener('click', function () {
-      toggleLegendCategory(cat);
-    });
-    btn.addEventListener('mouseenter', function () {
-      hoveredLegendCategory = cat;
-      syncDonutHighlightUI();
-    });
-    btn.addEventListener('mouseleave', function () {
-      if (hoveredLegendCategory === cat) {
-        hoveredLegendCategory = null;
-        syncDonutHighlightUI();
-      }
-    });
-    btn.addEventListener('focus', function () {
-      hoveredLegendCategory = cat;
-      syncDonutHighlightUI();
-    });
-    btn.addEventListener('blur', function () {
-      if (hoveredLegendCategory === cat) {
-        hoveredLegendCategory = null;
-        syncDonutHighlightUI();
-      }
-    });
-  });
 
   if (donutSegmentsGroup) {
     donutSegmentsGroup.addEventListener('click', function (event) {

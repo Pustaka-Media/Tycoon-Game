@@ -1,1 +1,336 @@
-/* ==========================================================================\n   BUSINESS TYCOON TAP - TAB USAHA (Dashboard & Pemilih Kategori Bisnis)\n   Selaras dengan palet, kartu, dan permukaan Tab Investasi.\n   ========================================================================== */\n\n/* Dasbor Usaha */\n.business-screen,\n.business-category-screen {\n  background: var(--surface-subtle);\n  color: var(--text-dark);\n}\n\n.business-header {\n  flex-shrink: 0;\n  padding: calc(14px + env(safe-area-inset-top, 0px)) 18px 10px;\n  background: var(--surface-subtle);\n}\n\n.business-header__title {\n  font-size: 22px;\n  line-height: 1.2;\n  font-weight: 800;\n  letter-spacing: -0.45px;\n  color: var(--text-dark);\n}\n\n.business-dashboard-scroll {\n  flex: 1;\n  min-height: 0;\n  overflow-y: auto;\n  overflow-x: hidden;\n  overscroll-behavior: contain;\n  -webkit-overflow-scrolling: touch;\n  padding: 8px 14px 24px;\n  scrollbar-width: none;\n}\n\n.business-dashboard-scroll::-webkit-scrollbar { display: none; }\n\n.business-revenue-card {\n  position: relative;\n  isolation: isolate;\n  display: flex;\n  flex-direction: column;\n  justify-content: center;\n  gap: 7px;\n  min-height: 156px;\n  overflow: hidden;\n  margin: 0 0 14px;\n  padding: 21px 20px;\n  border: 1px solid rgba(22, 32, 48, .72);\n  border-radius: 18px;\n  color: #F4F7FB;\n  background: linear-gradient(142deg, #190610 0%, #0A101A 56%, #061820 100%);\n  box-shadow: 0 10px 24px rgba(10, 14, 24, .20);\n}\n\n.business-revenue-card::before,\n.business-revenue-card::after {\n  position: absolute;\n  z-index: -1;\n  content: '';\n  pointer-events: none;\n}\n\n.business-revenue-card::before {\n  inset: 0;\n  background: radial-gradient(ellipse at 88% 8%, rgba(59, 130, 246, .28), transparent 48%),\n    linear-gradient(108deg, rgba(14, 4, 12, .32), transparent 68%);\n}\n\n.business-revenue-card::after {\n  right: -42px;\n  bottom: -85px;\n  width: 210px;\n  height: 150px;\n  border: 1px solid rgba(231, 200, 120, .22);\n  border-radius: 50%;\n  box-shadow: 0 0 0 12px rgba(231, 200, 120, .035), 0 0 0 26px rgba(231, 200, 120, .025);\n  transform: rotate(-17deg);\n}\n\n.business-revenue-card__value {\n  font-size: clamp(27px, 7.4vw, 35px);\n  line-height: 1.08;\n  font-weight: 800;\n  letter-spacing: -.55px;\n  font-variant-numeric: tabular-nums;\n  overflow-wrap: anywhere;\n  text-shadow: 0 2px 12px rgba(5, 8, 16, .55);\n}\n\n.business-revenue-card__label {\n  font-size: 13px;\n  font-weight: 750;\n  color: #FBFCFE;\n}\n\n.business-revenue-card__caption {\n  margin-top: 1px;\n  font-size: 11px;\n  color: rgba(226, 232, 240, .78);\n}\n\n.business-market-ticker {\n  overflow: hidden;\n  margin: 0 -14px 14px;\n  padding: 10px 0;\n  border-top: 1px solid var(--border-light);\n  border-bottom: 1px solid var(--border-light);\n  background: rgba(255, 255, 255, .72);\n  color: var(--text-muted-strong);\n  white-space: nowrap;\n}\n\n.business-market-ticker__track {\n  display: flex;\n  width: max-content;\n  gap: 18px;\n  padding: 0 14px;\n  font-size: 11px;\n  font-weight: 700;\n  font-variant-numeric: tabular-nums;\n}\n\n.business-market-ticker__track span:nth-child(odd) { color: var(--positive-text); }\n.business-market-ticker__track span:nth-child(even) { color: var(--negative-text); }\n\n.business-action-wrap {\n  display: flex;\n  justify-content: stretch;\n  padding: 0 0 16px;\n}\n\n.business-start-btn {\n  width: 100%;\n  min-height: 48px;\n  padding: 0 20px;\n  border: 0;\n  border-radius: 14px;\n  color: #fff;\n  background: linear-gradient(135deg, #3B82F6 0%, #2F75F0 100%);\n  box-shadow: 0 5px 14px rgba(59, 130, 246, .20);\n  font-size: 14px;\n  font-weight: 750;\n  cursor: pointer;\n  touch-action: manipulation;\n  transition: transform 150ms ease, box-shadow 150ms ease;\n}\n\n.business-start-btn:hover { box-shadow: 0 7px 18px rgba(59, 130, 246, .27); }\n.business-start-btn:active { transform: scale(.99); }\n.business-start-btn:focus-visible { outline: 2px solid var(--accent-gold-dark); outline-offset: 2px; }\n\n.business-sector-legend {\n  display: flex;\n  gap: 14px;\n  overflow-x: auto;\n  margin: 0 -14px;\n  padding: 5px 14px 12px;\n  scrollbar-width: none;\n  white-space: nowrap;\n}\n\n.business-sector-legend::-webkit-scrollbar { display: none; }\n.business-sector-legend__item {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  color: var(--text-muted-strong);\n  font-size: 10px;\n  font-weight: 650;\n}\n\n.business-sector-dot { width: 9px; height: 9px; flex: 0 0 9px; border-radius: 50%; }\n.business-sector-dot--factory { background: #16A9C7; }\n.business-sector-dot--taxi { background: #6954C8; }\n.business-sector-dot--logistics { background: #3C7487; }\n.business-sector-dot--build { background: #EBAF17; }\n.business-sector-dot--tech { background: #C45B88; }\n\n.business-chart-section {\n  margin: 0 0 14px;\n  padding: 12px 10px;\n  border: 1px solid var(--border-light);\n  border-radius: 18px;\n  background: var(--surface-white);\n  box-shadow: 0 1px 3px rgba(16, 24, 40, .05);\n}\n\n.business-donut-wrap {\n  position: relative;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  width: 100%;\n  max-width: 360px;\n  min-height: 220px;\n  margin: 0 auto;\n}\n\n.business-donut { width: 204px; height: 204px; overflow: visible; transform: rotate(-90deg); }\n.business-donut__track { fill: none; stroke: #E8EDF4; stroke-width: 29; }\n.business-donut__segment { fill: none; stroke-width: 29; stroke-linecap: butt; }\n.business-donut__segment--power { stroke: #3B82F6; }\n.business-donut__segment--store { stroke: #7C3AED; }\n.business-donut__segment--factory { stroke: #16A9C7; }\n.business-donut__center-value { fill: #1E2538; font-size: 17px; font-weight: 800; text-anchor: middle; transform: rotate(90deg); transform-origin: 110px 110px; }\n.business-donut__center-label { fill: #8590A2; font-size: 10px; font-weight: 650; text-anchor: middle; transform: rotate(90deg); transform-origin: 110px 110px; }\n\n.business-chart-label {\n  position: absolute;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  color: var(--text-muted-strong);\n  font-size: 11px;\n}\n.business-chart-label strong { color: var(--text-dark); font-size: 11px; font-weight: 800; }\n.business-chart-label--factory { top: 4px; left: 48%; transform: translateX(-50%); text-align: center; }\n.business-chart-label--store { top: 92px; right: 3%; text-align: center; }\n.business-chart-label--power { bottom: 4px; left: 2%; text-align: center; }\n\n.business-companies-section { padding: 6px 0 24px; scroll-margin-top: 12px; }\n.business-section-heading {\n  display: flex;\n  align-items: baseline;\n  justify-content: space-between;\n  gap: 8px;\n  margin: 0 2px 12px;\n}\n.business-section-heading h2 { font-size: 16px; font-weight: 800; letter-spacing: -.25px; color: var(--text-dark); }\n.business-section-heading span { color: var(--text-muted); font-size: 10px; font-weight: 650; }\n.business-company-list { display: flex; flex-direction: column; gap: 10px; }\n.business-company-card {\n  padding: 14px;\n  border: 1px solid var(--border-light);\n  border-radius: 16px;\n  background: var(--surface-white);\n  box-shadow: 0 1px 2px rgba(16, 24, 40, .05);\n}\n.business-company-card__top { display: flex; align-items: center; gap: 11px; min-height: 50px; }\n.business-company-card__icon {\n  display: grid;\n  place-items: center;\n  width: 42px;\n  height: 42px;\n  flex: 0 0 42px;\n  border-radius: 11px;\n  color: #2563EB;\n  background: #EAF1FC;\n  font-size: 18px;\n  font-weight: 850;\n}\n.business-company-card__identity { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }\n.business-company-card__identity h3 { color: var(--text-dark); font-size: 14px; font-weight: 800; }\n.business-company-card__identity span { color: var(--text-muted); font-size: 11px; }\n.business-company-card__chevron { color: #94A3B8; font-size: 28px; line-height: 1; font-weight: 400; }\n.business-company-card__income { display: flex; align-items: baseline; gap: 6px; margin: 10px 0 0 53px; }\n.business-company-card__income strong { color: var(--text-dark); font-size: 15px; font-weight: 850; font-variant-numeric: tabular-nums; }\n.business-company-card__income span { color: var(--text-muted); font-size: 10px; }\n\n/* Pemilih kategori dengan permukaan dan kartu yang sama seperti daftar investasi. */\n.business-category-screen { background: var(--surface-white); }\n.business-category-topbar {\n  display: flex;\n  align-items: center;\n  height: calc(58px + env(safe-area-inset-top, 0px));\n  flex: 0 0 calc(58px + env(safe-area-inset-top, 0px));\n  padding: env(safe-area-inset-top, 0px) 16px 0;\n  border-bottom: 1px solid var(--border-light);\n  background: var(--surface-white);\n}\n.business-category-back {\n  display: grid;\n  place-items: center;\n  width: 42px;\n  height: 42px;\n  border: 1px solid var(--border-light);\n  border-radius: 13px;\n  background: var(--surface-white);\n  color: var(--text-dark);\n  cursor: pointer;\n}\n.business-category-back svg { width: 21px; height: 21px; }\n.business-category-back:focus-visible { outline: 2px solid var(--nav-active-blue); outline-offset: 2px; }\n.business-category-scroll {\n  flex: 1;\n  min-height: 0;\n  overflow-y: auto;\n  overscroll-behavior: contain;\n  -webkit-overflow-scrolling: touch;\n  padding: 18px 16px 28px;\n  scrollbar-width: none;\n}\n.business-category-scroll::-webkit-scrollbar { display: none; }\n.business-category-title {\n  margin: 2px 0 16px;\n  color: var(--text-dark);\n  font-size: 19px;\n  line-height: 1.25;\n  font-weight: 800;\n  letter-spacing: -.35px;\n}\n.business-category-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }\n.business-category-card {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  min-width: 0;\n  min-height: 178px;\n  padding: 13px;\n  border: 1px solid var(--border-light);\n  border-radius: 16px;\n  background: var(--surface-white);\n  color: var(--text-dark);\n  text-align: left;\n  box-shadow: 0 1px 2px rgba(16, 24, 40, .05);\n  cursor: pointer;\n  touch-action: manipulation;\n  transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;\n}\n.business-category-card:hover { border-color: #C9D6E8; box-shadow: 0 6px 16px rgba(15, 23, 42, .08); }\n.business-category-card:active { transform: scale(.985); }\n.business-category-card:focus-visible { outline: 2px solid var(--accent-gold-dark); outline-offset: 2px; }\n.business-category-card.is-selected { border-color: #3B82F6; box-shadow: 0 0 0 3px rgba(59, 130, 246, .13); }\n.business-category-card__art {\n  display: grid;\n  place-items: center;\n  align-self: center;\n  width: 72px;\n  height: 68px;\n  margin: 0 auto 8px;\n  border-radius: 14px;\n  background: #F4F6FA;\n}\n.business-category-card__art svg { width: 55px; height: 55px; overflow: visible; }\n.business-category-card__name { display: block; width: 100%; min-height: 20px; margin: 0 0 7px; font-size: 13px; line-height: 1.3; font-weight: 800; overflow-wrap: anywhere; }\n.business-category-card__price-label { display: block; margin-bottom: 2px; color: var(--text-muted); font-size: 10px; line-height: 1.3; font-weight: 600; }\n.business-category-card__price { display: block; width: 100%; color: var(--text-muted-strong); font-size: 11px; line-height: 1.35; font-weight: 700; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }\n\n@media (max-width: 360px) {\n  .business-chart-label { font-size: 9px; }\n  .business-chart-label--store { right: 0; }\n  .business-chart-label--power { left: 0; }\n  .business-donut { width: 184px; height: 184px; }\n  .business-sector-legend { gap: 12px; }\n  .business-category-scroll { padding-left: 14px; padding-right: 14px; }\n  .business-category-grid { gap: 10px; }\n  .business-category-card { min-height: 170px; padding: 11px; }\n  .business-category-card__name { font-size: 12px; }\n  .business-category-card__price { font-size: 10px; }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .business-start-btn,\n  .business-category-card { transition: none; }\n}\n
+/* ==========================================================================
+   BUSINESS TYCOON TAP - TAB USAHA (Dashboard & Pemilih Kategori Bisnis)
+   Selaras dengan palet, kartu, dan permukaan Tab Investasi.
+   ========================================================================== */
+
+/* Dasbor Usaha */
+.business-screen,
+.business-category-screen {
+  background: var(--surface-subtle);
+  color: var(--text-dark);
+}
+
+.business-header {
+  flex-shrink: 0;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 18px 10px;
+  background: var(--surface-subtle);
+}
+
+.business-header__title {
+  font-size: 22px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.45px;
+  color: var(--text-dark);
+}
+
+.business-dashboard-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 8px 14px 24px;
+  scrollbar-width: none;
+}
+
+.business-dashboard-scroll::-webkit-scrollbar { display: none; }
+
+.business-revenue-card {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+  min-height: 156px;
+  overflow: hidden;
+  margin: 0 0 14px;
+  padding: 21px 20px;
+  border: 1px solid rgba(22, 32, 48, .72);
+  border-radius: 18px;
+  color: #F4F7FB;
+  background: linear-gradient(142deg, #190610 0%, #0A101A 56%, #061820 100%);
+  box-shadow: 0 10px 24px rgba(10, 14, 24, .20);
+}
+
+.business-revenue-card::before,
+.business-revenue-card::after {
+  position: absolute;
+  z-index: -1;
+  content: '';
+  pointer-events: none;
+}
+
+.business-revenue-card::before {
+  inset: 0;
+  background: radial-gradient(ellipse at 88% 8%, rgba(59, 130, 246, .28), transparent 48%),
+    linear-gradient(108deg, rgba(14, 4, 12, .32), transparent 68%);
+}
+
+.business-revenue-card::after {
+  right: -42px;
+  bottom: -85px;
+  width: 210px;
+  height: 150px;
+  border: 1px solid rgba(231, 200, 120, .22);
+  border-radius: 50%;
+  box-shadow: 0 0 0 12px rgba(231, 200, 120, .035), 0 0 0 26px rgba(231, 200, 120, .025);
+  transform: rotate(-17deg);
+}
+
+.business-revenue-card__value {
+  font-size: clamp(27px, 7.4vw, 35px);
+  line-height: 1.08;
+  font-weight: 800;
+  letter-spacing: -.55px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  text-shadow: 0 2px 12px rgba(5, 8, 16, .55);
+}
+
+.business-revenue-card__label {
+  font-size: 13px;
+  font-weight: 750;
+  color: #FBFCFE;
+}
+
+.business-revenue-card__caption {
+  margin-top: 1px;
+  font-size: 11px;
+  color: rgba(226, 232, 240, .78);
+}
+
+.business-market-ticker {
+  overflow: hidden;
+  margin: 0 -14px 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border-light);
+  border-bottom: 1px solid var(--border-light);
+  background: rgba(255, 255, 255, .72);
+  color: var(--text-muted-strong);
+  white-space: nowrap;
+}
+
+.business-market-ticker__track {
+  display: flex;
+  width: max-content;
+  gap: 18px;
+  padding: 0 14px;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.business-market-ticker__track span:nth-child(odd) { color: var(--positive-text); }
+.business-market-ticker__track span:nth-child(even) { color: var(--negative-text); }
+
+.business-action-wrap {
+  display: flex;
+  justify-content: stretch;
+  padding: 0 0 16px;
+}
+
+.business-start-btn {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 14px;
+  color: #fff;
+  background: linear-gradient(135deg, #3B82F6 0%, #2F75F0 100%);
+  box-shadow: 0 5px 14px rgba(59, 130, 246, .20);
+  font-size: 14px;
+  font-weight: 750;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 150ms ease, box-shadow 150ms ease;
+}
+
+.business-start-btn:hover { box-shadow: 0 7px 18px rgba(59, 130, 246, .27); }
+.business-start-btn:active { transform: scale(.99); }
+.business-start-btn:focus-visible { outline: 2px solid var(--accent-gold-dark); outline-offset: 2px; }
+
+.business-sector-legend {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  margin: 0 -14px;
+  padding: 5px 14px 12px;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+
+.business-sector-legend::-webkit-scrollbar { display: none; }
+.business-sector-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted-strong);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.business-sector-dot { width: 9px; height: 9px; flex: 0 0 9px; border-radius: 50%; }
+.business-sector-dot--factory { background: #16A9C7; }
+.business-sector-dot--taxi { background: #6954C8; }
+.business-sector-dot--logistics { background: #3C7487; }
+.business-sector-dot--build { background: #EBAF17; }
+.business-sector-dot--tech { background: #C45B88; }
+
+.business-chart-section {
+  margin: 0 0 14px;
+  padding: 6px 4px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.business-donut-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 360px;
+  min-height: 220px;
+  margin: 0 auto;
+}
+
+.business-donut { width: 204px; height: 204px; overflow: visible; transform: rotate(-90deg); }
+.business-donut__track { fill: none; stroke: #E2E8F0; stroke-width: 29; }
+.business-donut__segment { fill: none; stroke-width: 29; stroke-linecap: butt; }
+.business-donut__segment--power { stroke: #3B82F6; }
+.business-donut__segment--store { stroke: #7C3AED; }
+.business-donut__segment--factory { stroke: #16A9C7; }
+.business-donut__center-value { fill: #1E2538; font-size: 17px; font-weight: 800; text-anchor: middle; transform: rotate(90deg); transform-origin: 110px 110px; }
+.business-donut__center-label { fill: #8590A2; font-size: 10px; font-weight: 650; text-anchor: middle; transform: rotate(90deg); transform-origin: 110px 110px; }
+
+.business-chart-label {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--text-muted-strong);
+  font-size: 11px;
+}
+.business-chart-label strong { color: var(--text-dark); font-size: 11px; font-weight: 800; }
+.business-chart-label--factory { top: 4px; left: 48%; transform: translateX(-50%); text-align: center; }
+.business-chart-label--store { top: 92px; right: 3%; text-align: center; }
+.business-chart-label--power { bottom: 4px; left: 2%; text-align: center; }
+
+.business-companies-section { padding: 6px 0 24px; scroll-margin-top: 12px; }
+.business-section-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 2px 12px;
+}
+.business-section-heading h2 { font-size: 16px; font-weight: 800; letter-spacing: -.25px; color: var(--text-dark); }
+.business-section-heading span { color: var(--text-muted); font-size: 10px; font-weight: 650; }
+.business-company-list { display: flex; flex-direction: column; gap: 10px; }
+.business-company-card {
+  padding: 14px;
+  border: 1px solid var(--border-light);
+  border-radius: 16px;
+  background: var(--surface-white);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .05);
+}
+.business-company-card__top { display: flex; align-items: center; gap: 11px; min-height: 50px; }
+.business-company-card__icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border-radius: 11px;
+  color: #2563EB;
+  background: #EAF1FC;
+  font-size: 18px;
+  font-weight: 850;
+}
+.business-company-card__identity { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
+.business-company-card__identity h3 { color: var(--text-dark); font-size: 14px; font-weight: 800; }
+.business-company-card__identity span { color: var(--text-muted); font-size: 11px; }
+.business-company-card__chevron { color: #94A3B8; font-size: 28px; line-height: 1; font-weight: 400; }
+.business-company-card__income { display: flex; align-items: baseline; gap: 6px; margin: 10px 0 0 53px; }
+.business-company-card__income strong { color: var(--text-dark); font-size: 15px; font-weight: 850; font-variant-numeric: tabular-nums; }
+.business-company-card__income span { color: var(--text-muted); font-size: 10px; }
+
+/* Pemilih kategori dengan permukaan dan kartu yang sama seperti daftar investasi. */
+.business-category-screen { background: var(--surface-white); }
+.business-category-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: calc(18px + env(safe-area-inset-top, 0px)) 16px 28px;
+  scrollbar-width: none;
+}
+.business-category-scroll::-webkit-scrollbar { display: none; }
+.business-category-title {
+  margin: 2px 0 16px;
+  color: var(--text-dark);
+  font-size: 19px;
+  line-height: 1.25;
+  font-weight: 800;
+  letter-spacing: -.35px;
+}
+.business-category-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+.business-category-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  min-height: 178px;
+  padding: 13px;
+  border: 1px solid var(--border-light);
+  border-radius: 16px;
+  background: var(--surface-white);
+  color: var(--text-dark);
+  text-align: left;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .05);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+.business-category-card:hover { border-color: #C9D6E8; box-shadow: 0 6px 16px rgba(15, 23, 42, .08); }
+.business-category-card:active { transform: scale(.985); }
+.business-category-card:focus-visible { outline: 2px solid var(--accent-gold-dark); outline-offset: 2px; }
+.business-category-card.is-selected { border-color: #3B82F6; box-shadow: 0 0 0 3px rgba(59, 130, 246, .13); }
+.business-category-card__art {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  width: 72px;
+  height: 68px;
+  margin: 0 auto 8px;
+  border-radius: 14px;
+  background: #F4F6FA;
+}
+.business-category-card__art svg { width: 55px; height: 55px; overflow: visible; }
+.business-category-card__name { display: block; width: 100%; min-height: 20px; margin: 0 0 7px; font-size: 13px; line-height: 1.3; font-weight: 800; overflow-wrap: anywhere; }
+.business-category-card__price-label { display: block; margin-bottom: 2px; color: var(--text-muted); font-size: 10px; line-height: 1.3; font-weight: 600; }
+.business-category-card__price { display: block; width: 100%; color: var(--text-muted-strong); font-size: 11px; line-height: 1.35; font-weight: 700; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 360px) {
+  .business-chart-label { font-size: 9px; }
+  .business-chart-label--store { right: 0; }
+  .business-chart-label--power { left: 0; }
+  .business-donut { width: 184px; height: 184px; }
+  .business-sector-legend { gap: 12px; }
+  .business-category-scroll { padding-left: 14px; padding-right: 14px; }
+  .business-category-grid { gap: 10px; }
+  .business-category-card { min-height: 170px; padding: 11px; }
+  .business-category-card__name { font-size: 12px; }
+  .business-category-card__price { font-size: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .business-start-btn,
+  .business-category-card { transition: none; }
+}

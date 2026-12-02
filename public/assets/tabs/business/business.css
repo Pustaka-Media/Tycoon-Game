@@ -201,7 +201,7 @@
 
 .business-donut { width: 204px; height: 204px; overflow: visible; transform: rotate(-90deg); }
 .business-donut__track { fill: none; stroke: #E2E8F0; stroke-width: 29; }
-.business-donut__segment { fill: none; stroke-width: 29; stroke-linecap: butt; }
+.business-donut__segment { fill: none; stroke-width: 29; stroke-linecap: butt; transition: opacity 200ms ease, stroke-width 200ms ease; }
 .business-donut__segment--power { stroke: #3B82F6; }
 .business-donut__segment--store { stroke: #7C3AED; }
 .business-donut__segment--factory { stroke: #16A9C7; }
@@ -330,7 +330,20 @@
   .business-category-card__price { font-size: 10px; }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .business-donut-wrap.is-updating {
+    animation: business-donut-pulse 540ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @keyframes business-donut-pulse {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.03); }
+    100% { transform: scale(1); }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .business-start-btn,
-  .business-category-card { transition: none; }
+  .business-category-card,
+  .business-donut__segment { transition: none; }
 }

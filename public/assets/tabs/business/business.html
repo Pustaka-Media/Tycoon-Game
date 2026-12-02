@@ -30,14 +30,14 @@
         </section>
 
         <section class="business-chart-section" aria-label="Komposisi pendapatan perusahaan">
-          <div class="business-donut-wrap">
-            <svg class="business-donut" viewBox="0 0 220 220" role="img" aria-label="Diagram komposisi: Perusahaan Listrik 72,5 persen, Toko 26,8 persen, Pabrik 0,7 persen">
+          <div class="business-donut-wrap" id="business-donut-wrap">
+            <svg class="business-donut" id="business-donut-svg" viewBox="0 0 220 220" role="img" aria-label="Diagram komposisi: Perusahaan Listrik 72,5 persen, Toko 26,8 persen, Pabrik 0,7 persen">
               <circle class="business-donut__track" cx="110" cy="110" r="76"></circle>
-              <circle class="business-donut__segment business-donut__segment--power" cx="110" cy="110" r="76" pathLength="100" stroke-dasharray="72.5 27.5" stroke-dashoffset="0"></circle>
-              <circle class="business-donut__segment business-donut__segment--store" cx="110" cy="110" r="76" pathLength="100" stroke-dasharray="26.8 73.2" stroke-dashoffset="-72.5"></circle>
-              <circle class="business-donut__segment business-donut__segment--factory" cx="110" cy="110" r="76" pathLength="100" stroke-dasharray="0.7 99.3" stroke-dashoffset="-99.3"></circle>
-              <text x="110" y="105" class="business-donut__center-value">72,5%</text>
-              <text x="110" y="124" class="business-donut__center-label">Energi</text>
+              <circle class="business-donut__segment business-donut__segment--power" data-target-pct="72.5" cx="110" cy="110" r="76" pathLength="100" stroke-dasharray="72.5 27.5" stroke-dashoffset="0"></circle>
+              <circle class="business-donut__segment business-donut__segment--store" data-target-pct="26.8" cx="110" cy="110" r="76" pathLength="100" stroke-dasharray="26.8 73.2" stroke-dashoffset="-72.5"></circle>
+              <circle class="business-donut__segment business-donut__segment--factory" data-target-pct="0.7" cx="110" cy="110" r="76" pathLength="100" stroke-dasharray="0.7 99.3" stroke-dashoffset="-99.3"></circle>
+              <text x="110" y="105" class="business-donut__center-value" id="business-donut-center-value">72,5%</text>
+              <text x="110" y="124" class="business-donut__center-label" id="business-donut-center-label">Energi</text>
             </svg>
             <div class="business-chart-label business-chart-label--factory"><span>Pabrik</span><strong>0,7%</strong></div>
             <div class="business-chart-label business-chart-label--store"><span>Toko</span><strong>26,8%</strong></div>

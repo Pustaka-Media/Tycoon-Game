@@ -38,7 +38,7 @@ const mockStorage = createMockStorage();
 globalThis.localStorage = mockStorage;
 
 // Impor dinamis SETELAH mock localStorage terpasang (impor statis dievaluasi lebih dulu)
-const [configMod, assetsMod, formatMod, firebaseMod, stateMod, earningsMod, cryptoForexMod, detailChartMod, investingMod, profileMod, mainMod] =
+const [configMod, assetsMod, formatMod, firebaseMod, stateMod, earningsMod, cryptoForexMod, detailChartMod, investingMod, businessMod, profileMod, mainMod] =
   await Promise.all([
     import('../public/assets/core/config.js'),
     import('../public/assets/data/assets.js'),
@@ -49,6 +49,7 @@ const [configMod, assetsMod, formatMod, firebaseMod, stateMod, earningsMod, cryp
     import('../public/assets/tabs/investing/crypto-forex.js'),
     import('../public/assets/tabs/investing/detail-chart.js'),
     import('../public/assets/tabs/investing/investing.js'),
+    import('../public/assets/tabs/business/business.js'),
     import('../public/assets/tabs/profile/profile.js'),
     import('../public/assets/core/main.js')
   ]);
@@ -63,6 +64,7 @@ const game = Object.assign(
   cryptoForexMod,
   detailChartMod,
   investingMod,
+  businessMod,
   profileMod,
   mainMod
 );
@@ -656,6 +658,42 @@ test('Tab Investasi bertindak sebagai tombol kembali ke halaman sebelumnya tanpa
   assert.equal(businessHtml.includes('business-category-back'), false);
   assert.equal(businessHtml.includes('business-category-topbar'), false);
 });
+
+test('Donat Cart Investasi & Usaha memiliki struktur animasi, pulse CSS, dan API aman tanpa DOM', function () {
+  const rootDir = path.resolve(__dirname, '..');
+  const investingCss = fs.readFileSync(
+    path.join(rootDir, 'public/assets/tabs/investing/investing.css'),
+    'utf8'
+  );
+  const businessHtml = fs.readFileSync(
+    path.join(rootDir, 'public/assets/tabs/business/business.html'),
+    'utf8'
+  );
+  const businessCss = fs.readFileSync(
+    path.join(rootDir, 'public/assets/tabs/business/business.css'),
+    'utf8'
+  );
+
+  assert.ok(investingCss.includes('donut-pulse'));
+  assert.ok(investingCss.includes('.donut-wrap.is-updating'));
+  assert.ok(businessHtml.includes('id="business-donut-wrap"'));
+  assert.ok(businessHtml.includes('id="business-donut-svg"'));
+  assert.ok(businessHtml.includes('id="business-donut-center-value"'));
+  assert.ok(businessHtml.includes('data-target-pct="72.5"'));
+  assert.ok(businessHtml.includes('data-target-pct="26.8"'));
+  assert.ok(businessHtml.includes('data-target-pct="0.7"'));
+  assert.ok(businessCss.includes('business-donut-pulse'));
+  assert.ok(businessCss.includes('.business-donut-wrap.is-updating'));
+  assert.ok(businessCss.includes('.business-donut__segment { transition: none; }'));
+
+  assert.equal(game.animateBusinessDonut({ fromZero: true }), false);
+  assert.doesNotThrow(function () {
+    game.cancelBusinessDonutAnimation();
+    game.resetBusinessNavigation();
+    game.resetInvestingNavigation();
+  });
+});
+
 
 
 

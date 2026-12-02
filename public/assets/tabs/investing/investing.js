@@ -54,6 +54,7 @@ const allocCenterSub = getEl('alloc-center-sub');
 const allocDonutCenter = getEl('alloc-donut-center');
 const donutSegmentsGroup = getEl('donut-segments');
 const donutWrap = getEl('alloc-donut-wrap') || (hasDOM ? document.querySelector('#investing-screen .donut-wrap') : null);
+const investScroll = getEl('invest-scroll');
 const categoryBody = getEl('category-body');
 const categoryPortfolioCard = getEl('category-portfolio-card');
 const catPortfolioTitle = getEl('cat-portfolio-title');
@@ -332,7 +333,10 @@ const donutSegmentEls = [];
 const donutAnimState = {
   rafId: null,
   pulseTimer: null,
+  observer: null,
   initialized: false,
+  hasVisibleEntrance: false,
+  isDonutInView: false,
   currentTotal: 0,
   targetTotal: 0,
   currentFractions: INVEST_CATEGORIES.map(function () {
@@ -363,6 +367,41 @@ function cancelDonutAnimation() {
     root.cancelAnimationFrame(donutAnimState.rafId);
   }
   donutAnimState.rafId = null;
+}
+
+function clearDonutPulse() {
+  if (donutAnimState.pulseTimer !== null) {
+    clearTimeout(donutAnimState.pulseTimer);
+    donutAnimState.pulseTimer = null;
+  }
+  if (donutWrap) donutWrap.classList.remove('is-updating');
+  if (allocCenterTotal) allocCenterTotal.classList.remove('is-up', 'is-down');
+}
+
+function isInvestingDashboardVisible() {
+  return (
+    !hasDOM ||
+    Boolean(
+      investingScreen &&
+        !investingScreen.hidden &&
+        state.activeTab === 'Investing' &&
+        !state.selectedAssetId &&
+        !activeCategoryScreen &&
+        !isOwnedScreenOpen
+    )
+  );
+}
+
+function isDonutCurrentlyInViewport() {
+  if (!hasDOM || !donutWrap) return false;
+  const wrapRect = donutWrap.getBoundingClientRect();
+  if (!wrapRect || wrapRect.width <= 0 || wrapRect.height <= 0) return false;
+  if (!investScroll) return true;
+  const scrollRect = investScroll.getBoundingClientRect();
+  if (!scrollRect || scrollRect.height <= 0) return true;
+  const visibleHeight =
+    Math.min(wrapRect.bottom, scrollRect.bottom) - Math.max(wrapRect.top, scrollRect.top);
+  return visibleHeight >= wrapRect.height * CONFIG.DONUT_REVEAL_THRESHOLD;
 }
 
 /**
@@ -498,86 +537,12 @@ function triggerDonutPulse(direction) {
   }, CONFIG.DONUT_PULSE_MS);
 }
 
-/**
- * Memperbarui segmen donat dan persentase distribusi dengan transisi halus saat nilai berubah.
- */
-function updateDonut(allocation) {
-  ensureDonutSkeleton();
+function runDonutAnimation(fromTotal, fromFractions, fromShares, fromCategoryTotals) {
+  const targetTotal = donutAnimState.targetTotal;
+  const targetFractions = donutAnimState.targetFractions.slice();
+  const targetShares = donutAnimState.targetShares.slice();
+  const targetCategoryTotals = donutAnimState.targetCategoryTotals.slice();
 
-  const targetTotal = Number.isFinite(allocation.total) ? allocation.total : 0;
-  const targetCategoryTotals = INVEST_CATEGORIES.map(function (cat) {
-    const val = allocation.byCategory[cat].totalValue;
-    return Number.isFinite(val) ? val : 0;
-  });
-  const targetFractions = targetCategoryTotals.map(function (val) {
-    return targetTotal > 0 ? val / targetTotal : 0;
-  });
-  const targetShares = targetFractions.map(function (frac) {
-    return frac * 100;
-  });
-
-  const prevTargetTotal = donutAnimState.targetTotal;
-  const totalChanged = Math.abs(targetTotal - prevTargetTotal) > CONFIG.DONUT_EPSILON;
-  const fractionsChanged = targetFractions.some(function (frac, idx) {
-    return Math.abs(frac - donutAnimState.targetFractions[idx]) > CONFIG.DONUT_EPSILON;
-  });
-  const hasChanged = totalChanged || fractionsChanged;
-
-  const prefersReduced =
-    hasDOM &&
-    typeof root.matchMedia === 'function' &&
-    root.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const canAnimate =
-    hasDOM && typeof root.requestAnimationFrame === 'function' && !prefersReduced;
-
-  const fromTotal = donutAnimState.initialized ? donutAnimState.currentTotal : 0;
-  const fromFractions = donutAnimState.initialized
-    ? donutAnimState.currentFractions.slice()
-    : targetFractions.map(function () {
-        return 0;
-      });
-  const fromShares = donutAnimState.initialized
-    ? donutAnimState.currentShares.slice()
-    : targetShares.map(function () {
-        return 0;
-      });
-  const fromCategoryTotals = donutAnimState.initialized
-    ? donutAnimState.currentCategoryTotals.slice()
-    : targetCategoryTotals.map(function () {
-        return 0;
-      });
-
-  donutAnimState.targetTotal = targetTotal;
-  donutAnimState.targetFractions = targetFractions.slice();
-  donutAnimState.targetShares = targetShares.slice();
-  donutAnimState.targetCategoryTotals = targetCategoryTotals.slice();
-
-  const shouldAnimate =
-    canAnimate &&
-    (donutAnimState.initialized ? hasChanged : targetTotal > 0);
-
-  if (!shouldAnimate) {
-    cancelDonutAnimation();
-    donutAnimState.initialized = true;
-    donutAnimState.currentTotal = targetTotal;
-    donutAnimState.currentFractions = targetFractions.slice();
-    donutAnimState.currentShares = targetShares.slice();
-    donutAnimState.currentCategoryTotals = targetCategoryTotals.slice();
-    applyDonutFrame(targetFractions, targetTotal, targetShares, targetCategoryTotals);
-    return;
-  }
-
-  if (donutAnimState.initialized && hasChanged) {
-    const direction =
-      targetTotal > prevTargetTotal
-        ? 'up'
-        : targetTotal < prevTargetTotal
-          ? 'down'
-          : 'flat';
-    triggerDonutPulse(direction);
-  }
-
-  donutAnimState.initialized = true;
   cancelDonutAnimation();
 
   const startTs =
@@ -620,6 +585,180 @@ function updateDonut(allocation) {
   }
 
   donutAnimState.rafId = root.requestAnimationFrame(stepDonut);
+}
+
+function triggerInvestingDonutEntrance() {
+  if (donutAnimState.hasVisibleEntrance || !isInvestingDashboardVisible()) return;
+  const zeroList = INVEST_CATEGORIES.map(function () {
+    return 0;
+  });
+  const prefersReduced =
+    hasDOM &&
+    typeof root.matchMedia === 'function' &&
+    root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const canAnimate =
+    hasDOM && typeof root.requestAnimationFrame === 'function' && !prefersReduced;
+
+  donutAnimState.hasVisibleEntrance = true;
+  donutAnimState.initialized = true;
+
+  if (!canAnimate || donutAnimState.targetTotal <= 0) {
+    cancelDonutAnimation();
+    donutAnimState.currentTotal = donutAnimState.targetTotal;
+    donutAnimState.currentFractions = donutAnimState.targetFractions.slice();
+    donutAnimState.currentShares = donutAnimState.targetShares.slice();
+    donutAnimState.currentCategoryTotals = donutAnimState.targetCategoryTotals.slice();
+    applyDonutFrame(
+      donutAnimState.targetFractions,
+      donutAnimState.targetTotal,
+      donutAnimState.targetShares,
+      donutAnimState.targetCategoryTotals
+    );
+    return;
+  }
+
+  donutAnimState.currentTotal = 0;
+  donutAnimState.currentFractions = zeroList.slice();
+  donutAnimState.currentShares = zeroList.slice();
+  donutAnimState.currentCategoryTotals = zeroList.slice();
+  applyDonutFrame(zeroList, 0, zeroList, zeroList);
+  runDonutAnimation(0, zeroList.slice(), zeroList.slice(), zeroList.slice());
+}
+
+/**
+ * Memperbarui segmen donat dan persentase distribusi dengan transisi halus saat nilai berubah.
+ */
+function updateDonut(allocation) {
+  ensureDonutSkeleton();
+
+  const targetTotal = Number.isFinite(allocation.total) ? allocation.total : 0;
+  const targetCategoryTotals = INVEST_CATEGORIES.map(function (cat) {
+    const val = allocation.byCategory[cat].totalValue;
+    return Number.isFinite(val) ? val : 0;
+  });
+  const targetFractions = targetCategoryTotals.map(function (val) {
+    return targetTotal > 0 ? val / targetTotal : 0;
+  });
+  const targetShares = targetFractions.map(function (frac) {
+    return frac * 100;
+  });
+
+  const prevTargetTotal = donutAnimState.targetTotal;
+  const totalChanged =
+    Math.abs(targetTotal - prevTargetTotal) > CONFIG.DONUT_EPSILON ||
+    Math.abs(targetTotal - donutAnimState.currentTotal) > CONFIG.DONUT_EPSILON;
+  const fractionsChanged = targetFractions.some(function (frac, idx) {
+    return (
+      Math.abs(frac - donutAnimState.targetFractions[idx]) > CONFIG.DONUT_EPSILON ||
+      Math.abs(frac - donutAnimState.currentFractions[idx]) > CONFIG.DONUT_EPSILON
+    );
+  });
+  const hasChanged = totalChanged || fractionsChanged;
+
+  const prefersReduced =
+    hasDOM &&
+    typeof root.matchMedia === 'function' &&
+    root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const canAnimate =
+    hasDOM && typeof root.requestAnimationFrame === 'function' && !prefersReduced;
+
+  const zeroList = INVEST_CATEGORIES.map(function () {
+    return 0;
+  });
+  const fromTotal = donutAnimState.initialized ? donutAnimState.currentTotal : 0;
+  const fromFractions = donutAnimState.initialized
+    ? donutAnimState.currentFractions.slice()
+    : zeroList.slice();
+  const fromShares = donutAnimState.initialized
+    ? donutAnimState.currentShares.slice()
+    : zeroList.slice();
+  const fromCategoryTotals = donutAnimState.initialized
+    ? donutAnimState.currentCategoryTotals.slice()
+    : zeroList.slice();
+
+  donutAnimState.targetTotal = targetTotal;
+  donutAnimState.targetFractions = targetFractions.slice();
+  donutAnimState.targetShares = targetShares.slice();
+  donutAnimState.targetCategoryTotals = targetCategoryTotals.slice();
+
+  if (hasDOM && !isInvestingDashboardVisible()) {
+    cancelDonutAnimation();
+    if (!donutAnimState.hasVisibleEntrance) {
+      if (!canAnimate) {
+        donutAnimState.initialized = true;
+        donutAnimState.currentTotal = targetTotal;
+        donutAnimState.currentFractions = targetFractions.slice();
+        donutAnimState.currentShares = targetShares.slice();
+        donutAnimState.currentCategoryTotals = targetCategoryTotals.slice();
+        applyDonutFrame(targetFractions, targetTotal, targetShares, targetCategoryTotals);
+      } else {
+        donutAnimState.initialized = false;
+        donutAnimState.currentTotal = 0;
+        donutAnimState.currentFractions = zeroList.slice();
+        donutAnimState.currentShares = zeroList.slice();
+        donutAnimState.currentCategoryTotals = zeroList.slice();
+        applyDonutFrame(zeroList, 0, zeroList, zeroList);
+      }
+    }
+    return;
+  }
+
+  if (hasDOM && !donutAnimState.hasVisibleEntrance) {
+    if (!canAnimate) {
+      donutAnimState.hasVisibleEntrance = true;
+      donutAnimState.initialized = true;
+      donutAnimState.currentTotal = targetTotal;
+      donutAnimState.currentFractions = targetFractions.slice();
+      donutAnimState.currentShares = targetShares.slice();
+      donutAnimState.currentCategoryTotals = targetCategoryTotals.slice();
+      applyDonutFrame(targetFractions, targetTotal, targetShares, targetCategoryTotals);
+      return;
+    }
+
+    if (isDonutCurrentlyInViewport()) {
+      donutAnimState.isDonutInView = true;
+    }
+    if (donutAnimState.isDonutInView || !donutWrap) {
+      triggerInvestingDonutEntrance();
+    } else {
+      cancelDonutAnimation();
+      donutAnimState.initialized = false;
+      donutAnimState.currentTotal = 0;
+      donutAnimState.currentFractions = zeroList.slice();
+      donutAnimState.currentShares = zeroList.slice();
+      donutAnimState.currentCategoryTotals = zeroList.slice();
+      applyDonutFrame(zeroList, 0, zeroList, zeroList);
+    }
+    return;
+  }
+
+  const shouldAnimate =
+    canAnimate &&
+    (donutAnimState.initialized ? hasChanged : targetTotal > 0);
+
+  if (!shouldAnimate) {
+    cancelDonutAnimation();
+    donutAnimState.initialized = true;
+    donutAnimState.currentTotal = targetTotal;
+    donutAnimState.currentFractions = targetFractions.slice();
+    donutAnimState.currentShares = targetShares.slice();
+    donutAnimState.currentCategoryTotals = targetCategoryTotals.slice();
+    applyDonutFrame(targetFractions, targetTotal, targetShares, targetCategoryTotals);
+    return;
+  }
+
+  if (donutAnimState.initialized && hasChanged) {
+    const direction =
+      targetTotal > donutAnimState.currentTotal
+        ? 'up'
+        : targetTotal < donutAnimState.currentTotal
+          ? 'down'
+          : 'flat';
+    triggerDonutPulse(direction);
+  }
+
+  donutAnimState.initialized = true;
+  runDonutAnimation(fromTotal, fromFractions, fromShares, fromCategoryTotals);
 }
 
 let shelvesBuilt = false;
@@ -1469,6 +1608,11 @@ export function closeOwnedScreen() {
 
 export function resetInvestingNavigation() {
   resetDetailChartState();
+  cancelDonutAnimation();
+  clearDonutPulse();
+  donutAnimState.hasVisibleEntrance = false;
+  donutAnimState.initialized = false;
+  donutAnimState.isDonutInView = false;
   detailHoverCoord = null;
   activeCategoryScreen = null;
   isOwnedScreenOpen = false;
@@ -1572,6 +1716,34 @@ export function closeAssetDetail() {
  */
 export function bindInvestingEvents() {
   if (!hasDOM) return;
+
+  if (donutWrap && typeof IntersectionObserver === 'function') {
+    donutAnimState.observer = new IntersectionObserver(
+      function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            donutAnimState.isDonutInView = true;
+            triggerInvestingDonutEntrance();
+          }
+        });
+      },
+      { root: investScroll || null, threshold: CONFIG.DONUT_REVEAL_THRESHOLD }
+    );
+    donutAnimState.observer.observe(donutWrap);
+  }
+
+  if (investScroll && donutWrap) {
+    investScroll.addEventListener(
+      'scroll',
+      function () {
+        if (!donutAnimState.hasVisibleEntrance && isDonutCurrentlyInViewport()) {
+          donutAnimState.isDonutInView = true;
+          triggerInvestingDonutEntrance();
+        }
+      },
+      { passive: true }
+    );
+  }
 
   if (donutSegmentsGroup) {
     donutSegmentsGroup.addEventListener('click', function (event) {

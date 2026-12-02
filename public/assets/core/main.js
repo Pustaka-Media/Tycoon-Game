@@ -44,6 +44,7 @@ import {
 } from '../tabs/investing/investing.js';
 import {
   renderBusinessCompanies,
+  animateBusinessDonut,
   resetBusinessNavigation,
   stepBackBusinessNavigation,
   bindBusinessEvents
@@ -286,6 +287,7 @@ export function switchTab(tabName) {
     businessScreen.hidden = false;
     businessScreen.classList.add('screen--active');
     renderBusinessCompanies();
+    animateBusinessDonut({ fromZero: true });
   } else if (tabName === 'Items') {
     renderItemsTab();
   } else {

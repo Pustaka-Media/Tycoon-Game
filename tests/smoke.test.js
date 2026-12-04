@@ -694,6 +694,44 @@ test('Donat Cart Investasi & Usaha memiliki struktur animasi, pulse CSS, dan API
   });
 });
 
+test('Tab Usaha menghitung ringkasan dinamis dari ownedBusinesses dan bebas elemen generik/ticker statis', function () {
+  const rootDir = path.resolve(__dirname, '..');
+  const businessHtml = fs.readFileSync(
+    path.join(rootDir, 'public/assets/tabs/business/business.html'),
+    'utf8'
+  );
+  assert.equal(businessHtml.includes('$189 T'), false);
+  assert.equal(businessHtml.includes('business-market-ticker'), false);
+  assert.equal(businessHtml.includes('business-chart-label'), false);
+  assert.ok(businessHtml.includes('id="business-empty-state"'));
+  assert.ok(businessHtml.includes('id="business-composition-list"'));
 
+  const prevOwned = game.state.ownedBusinesses;
+  try {
+    game.state.ownedBusinesses = [];
+    const emptySummary = game.getBusinessDashboardSummary();
+    assert.equal(emptySummary.totalHourlyIncome, 0);
+    assert.equal(emptySummary.totalUnits, 0);
+    assert.equal(emptySummary.topSectorName, null);
+    assert.deepEqual(emptySummary.targets, [0, 0, 0]);
+    assert.equal(emptySummary.centerPct, 0);
 
-
+    game.state.ownedBusinesses = [
+      { category: 'Perusahaan Listrik', count: 2, incomePerHour: 725 },
+      { category: 'Toko', count: 3, incomePerHour: 200 },
+      { category: 'Pabrik', count: 1, incomePerHour: 50 },
+      { category: 'Taksi', count: 1, incomePerHour: 25 }
+    ];
+    const filledSummary = game.getBusinessDashboardSummary();
+    assert.equal(filledSummary.totalHourlyIncome, 1000);
+    assert.equal(filledSummary.totalUnits, 7);
+    assert.equal(filledSummary.topSectorName, 'Perusahaan Listrik');
+    assert.equal(filledSummary.sectors.length, 3);
+    assert.equal(filledSummary.sectors[2].category, 'Sektor lainnya');
+    assert.equal(filledSummary.targets[0], 72.5);
+    assert.equal(filledSummary.targets[1], 20);
+    assert.equal(filledSummary.targets[2], 7.5);
+  } finally {
+    game.state.ownedBusinesses = prevOwned;
+  }
+});

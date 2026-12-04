@@ -2,56 +2,93 @@
     <section class="screen business-screen" id="business-screen" aria-label="Dasbor Usaha" hidden>
       <header class="business-header">
         <h1 class="business-header__title">Usaha</h1>
+        <span class="business-header__meta" id="business-header-meta">0 unit aktif</span>
       </header>
 
       <div class="business-dashboard-scroll" id="business-dashboard-scroll">
-        <section class="business-revenue-card" aria-label="Total pendapatan usaha per jam">
-          <span class="business-revenue-card__value">$189 T</span>
-          <span class="business-revenue-card__label">Total pendapatan per jam</span>
-          <span class="business-revenue-card__caption">Seluruh unit usaha yang dikelola</span>
-        </section>
-
-        <div class="business-market-ticker" aria-label="Pergerakan sektor usaha">
-          <div class="business-market-ticker__track">
-            <span>Pabrik: ↑2,4%</span><span>Taksi: ↓2,1%</span><span>Logistik: ↑2,7%</span><span>Teknologi: ↓0,8%</span><span>Konstruksi: ↑1,6%</span><span>Energi: ↑3,2%</span>
+        <section class="business-revenue-card" aria-label="Ringkasan pendapatan usaha per jam">
+          <div class="business-revenue-card__head">
+            <span class="business-revenue-card__emblem" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <use href="#icon-business"></use>
+              </svg>
+            </span>
+            <span class="business-revenue-card__eyebrow">PENDAPATAN USAHA</span>
           </div>
-        </div>
+
+          <strong class="business-revenue-card__value" id="business-revenue-value">$0,00</strong>
+          <span class="business-revenue-card__label">Total arus kas per jam</span>
+
+          <div class="business-revenue-card__divider" aria-hidden="true"></div>
+
+          <div class="business-revenue-card__stats">
+            <div class="business-revenue-card__stat">
+              <small>UNIT DIMILIKI</small>
+              <strong id="business-unit-count">0 unit</strong>
+            </div>
+            <div class="business-revenue-card__stat">
+              <small>SEKTOR UTAMA</small>
+              <strong id="business-top-sector">Belum ada</strong>
+            </div>
+          </div>
+        </section>
 
         <div class="business-action-wrap">
-          <button type="button" class="business-start-btn" id="business-start-btn">Memulai bisnis</button>
+          <button type="button" class="business-start-btn" id="business-start-btn">
+            <svg class="business-start-btn__icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 5V19M5 12H19" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" />
+            </svg>
+            <span>Memulai bisnis</span>
+          </button>
         </div>
 
-        <section class="business-sector-legend" aria-label="Kategori usaha">
-          <div class="business-sector-legend__item"><span class="business-sector-dot business-sector-dot--factory"></span>Pabrik</div>
-          <div class="business-sector-legend__item"><span class="business-sector-dot business-sector-dot--taxi"></span>Taksi</div>
-          <div class="business-sector-legend__item"><span class="business-sector-dot business-sector-dot--logistics"></span>Pengiriman</div>
-          <div class="business-sector-legend__item"><span class="business-sector-dot business-sector-dot--build"></span>Konstruksi</div>
-          <div class="business-sector-legend__item"><span class="business-sector-dot business-sector-dot--tech"></span>Teknologi</div>
-        </section>
-
-        <section class="business-chart-section" aria-label="Komposisi pendapatan perusahaan">
-          <div class="business-donut-wrap" id="business-donut-wrap">
-            <svg class="business-donut" id="business-donut-svg" viewBox="0 0 220 220" role="img" aria-label="Diagram komposisi: Perusahaan Listrik 72,5 persen, Toko 26,8 persen, Pabrik 0,7 persen">
-              <circle class="business-donut__track" cx="110" cy="110" r="76"></circle>
-              <circle class="business-donut__segment business-donut__segment--power" data-target-pct="72.5" cx="110" cy="110" r="76" pathLength="100" stroke-dasharray="72.5 27.5" stroke-dashoffset="0"></circle>
-              <circle class="business-donut__segment business-donut__segment--store" data-target-pct="26.8" cx="110" cy="110" r="76" pathLength="100" stroke-dasharray="26.8 73.2" stroke-dashoffset="-72.5"></circle>
-              <circle class="business-donut__segment business-donut__segment--factory" data-target-pct="0.7" cx="110" cy="110" r="76" pathLength="100" stroke-dasharray="0.7 99.3" stroke-dashoffset="-99.3"></circle>
-              <text x="110" y="105" class="business-donut__center-value" id="business-donut-center-value">72,5%</text>
-              <text x="110" y="124" class="business-donut__center-label" id="business-donut-center-label">Energi</text>
-            </svg>
-            <div class="business-chart-label business-chart-label--factory"><span>Pabrik</span><strong>0,7%</strong></div>
-            <div class="business-chart-label business-chart-label--store"><span>Toko</span><strong>26,8%</strong></div>
-            <div class="business-chart-label business-chart-label--power"><span>Perusahaan Listrik</span><strong>72,5%</strong></div>
+        <section class="business-chart-section" aria-label="Komposisi pendapatan usaha">
+          <div class="business-card-head">
+            <h2>Komposisi Pendapatan</h2>
+            <span id="business-chart-subtitle">Per jam</span>
           </div>
+
+          <div class="business-donut-wrap" id="business-donut-wrap">
+            <svg class="business-donut" id="business-donut-svg" viewBox="0 0 220 220" role="img" aria-label="Diagram komposisi pendapatan usaha per sektor">
+              <circle class="business-donut__track" cx="110" cy="110" r="76"></circle>
+              <circle class="business-donut__segment business-donut__segment--power" data-target-pct="72.5" cx="110" cy="110" r="76" pathLength="100" stroke-dasharray="0 100" stroke-dashoffset="0"></circle>
+              <circle class="business-donut__segment business-donut__segment--store" data-target-pct="26.8" cx="110" cy="110" r="76" pathLength="100" stroke-dasharray="0 100" stroke-dashoffset="0"></circle>
+              <circle class="business-donut__segment business-donut__segment--factory" data-target-pct="0.7" cx="110" cy="110" r="76" pathLength="100" stroke-dasharray="0 100" stroke-dashoffset="0"></circle>
+            </svg>
+            <button type="button" class="business-donut__center" id="business-donut-center" aria-label="Atur ulang sorotan sektor komposisi pendapatan">
+              <strong class="business-donut__center-value" id="business-donut-center-value">0,0%</strong>
+              <span class="business-donut__center-label" id="business-donut-center-label">Belum aktif</span>
+            </button>
+          </div>
+
+          <div class="business-composition-list" id="business-composition-list" hidden></div>
+          <p class="business-composition-empty" id="business-composition-empty">
+            Belum ada aliran pendapatan usaha. Bangun unit pertama untuk melihat distribusi sektor.
+          </p>
         </section>
 
         <section class="business-companies-section" id="business-companies-section">
           <div class="business-section-heading">
             <h2>Perusahaan saya</h2>
-            <span>Portofolio usaha</span>
+            <span id="business-companies-count">0 kategori</span>
           </div>
 
           <div class="business-company-list" id="business-company-list"></div>
+
+          <div class="business-empty-state" id="business-empty-state">
+            <span class="business-empty-state__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <use href="#icon-business"></use>
+              </svg>
+            </span>
+            <h3 class="business-empty-state__title">Belum ada perusahaan</h3>
+            <p class="business-empty-state__desc">
+              Anda belum mengelola unit usaha. Pilih kategori untuk memulai ekspansi pendapatan pasif per jam.
+            </p>
+            <button type="button" class="business-empty-state__btn" id="business-empty-start-btn">
+              Pilih kategori usaha
+            </button>
+          </div>
         </section>
       </div>
     </section>
@@ -59,7 +96,10 @@
     <!-- ==================== PILIH KATEGORI BISNIS BARU ==================== -->
     <section class="screen business-category-screen" id="business-category-screen" aria-label="Pilih kategori bisnis baru" hidden>
       <div class="business-category-scroll">
-        <h1 class="business-category-title">Pilih kategori bisnis baru</h1>
+        <header class="business-category-header">
+          <h1 class="business-category-title">Pilih kategori bisnis baru</h1>
+          <p class="business-category-subtitle">Ketuk kembali tab Usaha untuk kembali ke dasbor</p>
+        </header>
         <div class="business-category-grid" id="business-category-grid">
           <button type="button" class="business-category-card" data-business-category="Peternakan" aria-pressed="false">
             <span class="business-category-card__art" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M8 25 24 10l16 15v17H8Z" fill="#D94C4C" stroke="#263849" stroke-width="2.5"/><path d="M5 25 24 7l19 18M18 42V29h12v13M21 20h6" fill="none" stroke="#263849" stroke-width="3"/><circle cx="24" cy="24" r="4" fill="#8BD7E8" stroke="#263849" stroke-width="2"/></svg></span>

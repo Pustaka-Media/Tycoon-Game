@@ -32,6 +32,11 @@ import {
   renderUpgrades
 } from '../earnings/earnings.js';
 import { initMarketData, renderInvestingScreen } from '../investing/investing.js';
+import {
+  resetBusinessNavigation,
+  renderBusinessCompanies,
+  renderBusinessCategoryScreen
+} from '../business/business.js';
 
 const statTotalTaps = getEl('stat-total-taps');
 const statTotalEarned = getEl('stat-total-earned');
@@ -101,9 +106,11 @@ export function resetAllData() {
     state.upgrades[tier.id] = 0;
   });
   state.holdings = {};
+  state.ownedBusinesses = [];
   state.lastPrices = {};
   state.priceHistory = {};
   runtime.investmentYieldCarry = 0;
+  runtime.businessYieldCarry = 0;
   runtime.renderedListCategory = null;
   initMarketData();
   state.settings = { sound: true, haptic: true };
@@ -138,6 +145,9 @@ export function resetAllData() {
   renderUpgrades();
   renderProfileStats();
   renderInvestingScreen();
+  resetBusinessNavigation();
+  renderBusinessCompanies();
+  renderBusinessCategoryScreen();
 }
 
 // Daftarkan hook agar modul core (pratinjau & milestone) dapat me-render ulang

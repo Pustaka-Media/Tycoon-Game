@@ -1,394 +1,539 @@
 /* ==========================================================================
-   BUSINESS TYCOON TAP - TAB USAHA (Dasbor & Pemilih Kategori Bisnis)
+   BUSINESS TYCOON TAP - TAB USAHA (Dasbor Pendapatan & Pemilih Kategori)
    ========================================================================== */
 
 import { CONFIG } from '../../core/config.js';
 import { hasDOM, root, getEl } from '../../utils/dom.js';
-import { state } from '../../core/state.js';
-import { formatIntegerID, formatCurrencyValue } from '../../utils/format.js';
+import { state, getBusinessConfigByIdOrName, saveState } from '../../core/state.js';
+import {
+  formatCurrencyValue,
+  formatFullCurrencyValue,
+  formatIntegerID
+} from '../../utils/format.js';
+import { triggerHaptic, playCoinBlip, showToast } from '../../components/feedback.js';
+import { checkMilestones } from '../../components/milestones.js';
+import { renderStats, renderUpgrades } from '../earnings/earnings.js';
 
 const businessScreen = getEl('business-screen');
 const businessHeaderMeta = getEl('business-header-meta');
 const businessRevenueValue = getEl('business-revenue-value');
 const businessUnitCount = getEl('business-unit-count');
 const businessTopSector = getEl('business-top-sector');
-const businessStartBtn = getEl('business-start-btn');
-const businessEmptyStartBtn = getEl('business-empty-start-btn');
-const businessEmptyState = getEl('business-empty-state');
-const businessCompaniesCount = getEl('business-companies-count');
-const businessCompanyList = getEl('business-company-list');
-const businessCompositionList = getEl('business-composition-list');
-const businessCompositionEmpty = getEl('business-composition-empty');
-const businessCategoryScreen = getEl('business-category-screen');
-const businessCategoryGrid = getEl('business-category-grid');
+const businessChartSubtitle = getEl('business-chart-subtitle');
 const businessDonutWrap = getEl('business-donut-wrap');
-const businessDonutSvg = getEl('business-donut-svg');
 const businessDonutCenter = getEl('business-donut-center');
 const businessDonutCenterValue = getEl('business-donut-center-value');
 const businessDonutCenterLabel = getEl('business-donut-center-label');
-const businessDonutSegments =
-  hasDOM && businessDonutSvg
-    ? Array.from(businessDonutSvg.querySelectorAll('.business-donut__segment'))
-    : [];
+const businessCompositionList = getEl('business-composition-list');
+const businessCompositionEmpty = getEl('business-composition-empty');
+const businessStartBtn = getEl('business-start-btn');
+const businessEmptyStartBtn = getEl('business-empty-start-btn');
+const businessCategoryScreen = getEl('business-category-screen');
+const businessCategoryBalance = getEl('business-category-balance');
+const businessCategoryGrid = getEl('business-category-grid');
+const businessCategoryFooter = getEl('business-category-footer');
+const businessSelectedName = getEl('business-selected-name');
+const businessSelectedIncome = getEl('business-selected-income');
+const businessSelectedOwned = getEl('business-selected-owned');
+const businessBuyBtn = getEl('business-buy-btn');
+const businessCompanyList = getEl('business-company-list');
+const businessEmptyState = getEl('business-empty-state');
+const businessCompaniesCount = getEl('business-companies-count');
 const roadmapModal = getEl('roadmap-modal');
 const resetModal = getEl('reset-modal');
 const offlineModal = getEl('offline-modal');
 
-const DEFAULT_DONUT_TARGETS = businessDonutSegments.map(function (seg) {
-  const target = Number(seg.getAttribute('data-target-pct'));
-  return Number.isFinite(target) && target >= 0 ? target : 0;
-});
+const businessDonutSegments = hasDOM
+  ? Array.from(document.querySelectorAll('#business-donut-svg .business-donut__segment'))
+  : [];
 
-const businessDonutAnimState = {
-  rafId: null,
-  pulseTimer: null,
-  initialized: false,
-  currentLengths: DEFAULT_DONUT_TARGETS.map(function () {
-    return 0;
-  }),
-  targetLengths: DEFAULT_DONUT_TARGETS.map(function () {
-    return 0;
-  }),
-  currentCenterPct: 0,
-  targetCenterPct: 0
-};
-
+let businessDonutFrameId = null;
+let businessDonutPulseTimer = null;
 let selectedBusinessCategory = null;
 let focusedCompositionIndex = null;
-let isBusinessCategoryOpen = false;
+let currentRenderedPcts = [];
+let currentRenderedCenterPct = 0;
+let businessHistoryPushed = false;
 
-function formatBusinessDonutPercent(pct) {
-  const safe = Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) : 0;
-  return safe.toFixed(CONFIG.ALLOC_DECIMALS).replace('.', ',') + '%';
+function formatDonutPercent(value) {
+  const clamped = Math.max(0, Math.min(100, Number(value) || 0));
+  return clamped.toFixed(CONFIG.ALLOC_DECIMALS).replace('.', ',') + '%';
+}
+
+function normalizeOwnedBusiness(entry) {
+  if (!entry || typeof entry !== 'object') return null;
+  const cfg = getBusinessConfigByIdOrName(entry.id || entry.category);
+  const rawCat = typeof entry.category === 'string' ? entry.category.trim() : '';
+  const category = cfg ? cfg.name : rawCat;
+  if (!category) return null;
+  const count = Math.max(1, Math.floor(Number(entry.count) || 1));
+  const rawIncome = Number(entry.incomePerHour);
+  const fallbackIncome = cfg ? cfg.baseIncomePerHour * count : 0;
+  const incomePerHour =
+    Number.isFinite(rawIncome) && rawIncome >= 0 ? rawIncome : fallbackIncome;
+  return {
+    id: cfg ? cfg.id : null,
+    iconId: cfg ? cfg.iconId : null,
+    category: category,
+    count: count,
+    incomePerHour: Math.round(incomePerHour * 100) / 100
+  };
 }
 
 /**
- * Menghitung ringkasan pendapatan, jumlah unit, dan distribusi sektor dari state.ownedBusinesses.
+ * Mengambil konfigurasi kategori usaha dari CONFIG berdasarkan ID atau nama.
+ */
+export function getBusinessCategoryConfig(categoryOrId) {
+  return getBusinessConfigByIdOrName(categoryOrId);
+}
+
+/**
+ * Menghitung jumlah unit yang sudah dimiliki pada satu kategori usaha.
+ */
+export function getBusinessOwnedCount(categoryOrId) {
+  const cfg = getBusinessConfigByIdOrName(categoryOrId);
+  const targetName = cfg
+    ? cfg.name.toLowerCase()
+    : typeof categoryOrId === 'string'
+      ? categoryOrId.trim().toLowerCase()
+      : '';
+  if (!targetName || !Array.isArray(state.ownedBusinesses)) return 0;
+
+  let total = 0;
+  state.ownedBusinesses.forEach(function (entry) {
+    const normalized = normalizeOwnedBusiness(entry);
+    if (normalized && normalized.category.toLowerCase() === targetName) {
+      total += normalized.count;
+    }
+  });
+  return total;
+}
+
+/**
+ * Menghitung biaya pendirian unit berikutnya untuk satu kategori usaha.
+ */
+export function getBusinessNextUnitCost(categoryOrId) {
+  const cfg = getBusinessConfigByIdOrName(categoryOrId);
+  if (!cfg) return Infinity;
+  const ownedCount = getBusinessOwnedCount(cfg.id);
+  const rawCost = cfg.baseCost * Math.pow(CONFIG.BUSINESS_COST_GROWTH, ownedCount);
+  return Math.round(rawCost * 100) / 100;
+}
+
+/**
+ * Menghitung ringkasan metrik dasbor Usaha & komposisi sektor dari state.ownedBusinesses.
  */
 export function getBusinessDashboardSummary() {
-  const rawOwned = Array.isArray(state.ownedBusinesses) ? state.ownedBusinesses : [];
-  const owned = rawOwned.filter(function (item) {
-    return item && typeof item === 'object' && typeof item.category === 'string' && item.category.trim();
-  });
-
-  const sectorMap = new Map();
-  let totalHourlyIncome = 0;
+  const rawList = Array.isArray(state.ownedBusinesses) ? state.ownedBusinesses : [];
+  const aggregatedMap = new Map();
   let totalUnits = 0;
+  let totalHourlyIncome = 0;
 
-  owned.forEach(function (business) {
-    const category = business.category.trim();
-    const count = Math.max(1, Math.floor(Number(business.count) || 1));
-    const income = Math.max(0, Number(business.incomePerHour) || 0);
-    totalHourlyIncome += income;
-    totalUnits += count;
+  rawList.forEach(function (item) {
+    const normalized = normalizeOwnedBusiness(item);
+    if (!normalized) return;
+    totalUnits += normalized.count;
+    totalHourlyIncome += normalized.incomePerHour;
 
-    const existing = sectorMap.get(category) || { category: category, count: 0, incomePerHour: 0 };
-    existing.count += count;
-    existing.incomePerHour += income;
-    sectorMap.set(category, existing);
-  });
-
-  const sortedSectors = Array.from(sectorMap.values()).sort(function (a, b) {
-    return b.incomePerHour - a.incomePerHour || b.count - a.count;
-  });
-
-  const maxSlots = businessDonutSegments.length || CONFIG.BUSINESS_DONUT_SLOTS;
-  const sectorsWithPct = sortedSectors.map(function (sector) {
-    let pct = 0;
-    if (totalHourlyIncome > 0) {
-      pct = (sector.incomePerHour / totalHourlyIncome) * 100;
-    } else if (totalUnits > 0) {
-      pct = (sector.count / totalUnits) * 100;
+    const prev = aggregatedMap.get(normalized.category);
+    if (prev) {
+      prev.count += normalized.count;
+      prev.incomePerHour = Math.round((prev.incomePerHour + normalized.incomePerHour) * 100) / 100;
+    } else {
+      aggregatedMap.set(normalized.category, {
+        id: normalized.id,
+        iconId: normalized.iconId,
+        category: normalized.category,
+        count: normalized.count,
+        incomePerHour: normalized.incomePerHour
+      });
     }
+  });
+
+  const owned = Array.from(aggregatedMap.values());
+  const uniqueCategoryCount = aggregatedMap.size;
+  totalHourlyIncome = Math.round(totalHourlyIncome * 100) / 100;
+
+  const sortedSectors = owned
+    .map(function (item) {
+      return {
+        category: item.category,
+        incomePerHour: item.incomePerHour,
+        units: item.count,
+        isOther: false
+      };
+    })
+    .sort(function (a, b) {
+      if (b.incomePerHour !== a.incomePerHour) return b.incomePerHour - a.incomePerHour;
+      return b.units - a.units;
+    });
+
+  const maxSlots = CONFIG.BUSINESS_DONUT_SLOTS;
+  let displaySectors = sortedSectors;
+
+  if (sortedSectors.length > maxSlots) {
+    const headCount = maxSlots - 1;
+    const head = sortedSectors.slice(0, headCount);
+    const tail = sortedSectors.slice(headCount);
+    let otherIncome = 0;
+    let otherUnits = 0;
+    tail.forEach(function (s) {
+      otherIncome += s.incomePerHour;
+      otherUnits += s.units;
+    });
+    displaySectors = head.concat([
+      {
+        category: 'Sektor lainnya',
+        incomePerHour: Math.round(otherIncome * 100) / 100,
+        units: otherUnits,
+        isOther: true
+      }
+    ]);
+  }
+
+  const denominator = totalHourlyIncome > 0 ? totalHourlyIncome : totalUnits;
+  const sectors = displaySectors.map(function (s) {
+    const basis = totalHourlyIncome > 0 ? s.incomePerHour : s.units;
+    const pct = denominator > 0 ? (basis / denominator) * 100 : 0;
     return {
-      category: sector.category,
-      count: sector.count,
-      incomePerHour: sector.incomePerHour,
+      category: s.category,
+      incomePerHour: s.incomePerHour,
+      units: s.units,
+      isOther: s.isOther,
       pct: Math.max(0, Math.min(100, pct))
     };
   });
 
-  const targets = new Array(maxSlots).fill(0);
-  const displayRows = sectorsWithPct.slice(0, maxSlots);
-  if (sectorsWithPct.length > maxSlots) {
-    const rest = sectorsWithPct.slice(maxSlots - 1);
-    const otherIncome = rest.reduce(function (sum, item) {
-      return sum + item.incomePerHour;
-    }, 0);
-    const otherCount = rest.reduce(function (sum, item) {
-      return sum + item.count;
-    }, 0);
-    const otherPct = rest.reduce(function (sum, item) {
-      return sum + item.pct;
-    }, 0);
-    displayRows.splice(maxSlots - 1, 1, {
-      category: 'Sektor lainnya',
-      count: otherCount,
-      incomePerHour: otherIncome,
-      pct: Math.max(0, Math.min(100, otherPct)),
-      isOther: true
-    });
+  const targets = [];
+  for (let i = 0; i < maxSlots; i += 1) {
+    targets.push(sectors[i] ? Math.round(sectors[i].pct * 100) / 100 : 0);
   }
-
-  displayRows.forEach(function (row, idx) {
-    if (idx < maxSlots) {
-      targets[idx] = row.pct;
-    }
-  });
-
-  const topSector = displayRows[0] || null;
+  const topSectorName = sectors.length > 0 ? sectors[0].category : null;
+  const centerPct = sectors.length > 0 ? targets[0] : 0;
 
   return {
     owned: owned,
-    totalHourlyIncome: totalHourlyIncome,
+    uniqueCategoryCount: uniqueCategoryCount,
     totalUnits: totalUnits,
-    sectors: displayRows,
+    totalHourlyIncome: totalHourlyIncome,
+    topSectorName: topSectorName,
     targets: targets,
-    topSectorName: topSector ? topSector.category : null,
-    centerPct: topSector ? topSector.pct : 0,
-    centerLabel: topSector ? topSector.category : 'Belum aktif'
+    centerPct: centerPct,
+    sectors: sectors
   };
 }
 
-function applyBusinessDonutHighlight(summary) {
-  const hasFocus =
-    focusedCompositionIndex !== null &&
-    focusedCompositionIndex >= 0 &&
-    focusedCompositionIndex < summary.sectors.length;
+/**
+ * Mengembalikan total pendapatan usaha per jam aktif untuk loop pasif & bonus offline.
+ */
+export function getTotalBusinessHourlyIncome() {
+  return getBusinessDashboardSummary().totalHourlyIncome;
+}
 
-  businessDonutSegments.forEach(function (seg, idx) {
-    const isActive = hasFocus && idx === focusedCompositionIndex;
-    const isDimmed = hasFocus && idx !== focusedCompositionIndex;
-    seg.classList.toggle('is-active', isActive);
-    seg.classList.toggle('is-dimmed', isDimmed);
-  });
+/**
+ * Mendirikan unit baru atau menambah unit pada kategori usaha yang dipilih.
+ */
+export function buyBusiness(categoryOrId) {
+  const cfg = getBusinessConfigByIdOrName(categoryOrId);
+  if (!cfg) return false;
 
-  if (businessCompositionList) {
-    businessCompositionList.querySelectorAll('.business-composition-row').forEach(function (row, idx) {
-      const isActive = hasFocus && idx === focusedCompositionIndex;
-      row.classList.toggle('is-active', isActive);
-      row.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+  const cost = getBusinessNextUnitCost(cfg.id);
+  if (!Number.isFinite(cost) || state.balance < cost) {
+    return false;
+  }
+
+  if (!Array.isArray(state.ownedBusinesses)) {
+    state.ownedBusinesses = [];
+  }
+
+  const ownedBefore = getBusinessOwnedCount(cfg.id);
+  state.balance = Math.round((state.balance - cost) * 100) / 100;
+
+  let targetEntry = null;
+  for (let i = 0; i < state.ownedBusinesses.length; i += 1) {
+    const item = state.ownedBusinesses[i];
+    const itemCfg = item ? getBusinessConfigByIdOrName(item.id || item.category) : null;
+    if (itemCfg && itemCfg.id === cfg.id) {
+      if (!targetEntry) {
+        targetEntry = item;
+      } else {
+        targetEntry.count = Math.max(1, Math.floor(Number(targetEntry.count) || 1)) +
+          Math.max(1, Math.floor(Number(item.count) || 1));
+        targetEntry.incomePerHour = Math.round(
+          ((Number(targetEntry.incomePerHour) || 0) + (Number(item.incomePerHour) || 0)) * 100
+        ) / 100;
+        state.ownedBusinesses.splice(i, 1);
+        i -= 1;
+      }
+    }
+  }
+
+  if (targetEntry) {
+    targetEntry.id = cfg.id;
+    targetEntry.category = cfg.name;
+    targetEntry.count = Math.max(1, Math.floor(Number(targetEntry.count) || 1)) + 1;
+    targetEntry.incomePerHour = Math.round(
+      ((Number(targetEntry.incomePerHour) || 0) + cfg.baseIncomePerHour) * 100
+    ) / 100;
+  } else {
+    state.ownedBusinesses.push({
+      id: cfg.id,
+      category: cfg.name,
+      count: 1,
+      incomePerHour: cfg.baseIncomePerHour,
+      purchasedAt: Date.now()
     });
   }
 
-  if (businessDonutCenterValue && businessDonutCenterLabel) {
-    if (hasFocus) {
-      const activeSector = summary.sectors[focusedCompositionIndex];
-      businessDonutCenterValue.textContent = formatBusinessDonutPercent(activeSector.pct);
-      businessDonutCenterLabel.textContent = activeSector.category;
-    } else {
-      businessDonutCenterValue.textContent = formatBusinessDonutPercent(summary.centerPct);
-      businessDonutCenterLabel.textContent = summary.centerLabel;
-    }
-  }
+  playCoinBlip();
+  triggerHaptic();
+  renderStats();
+  renderUpgrades();
+  checkMilestones();
+  renderBusinessCompanies({ animateDonut: true });
+  renderBusinessCategoryScreen();
+  saveState({ syncImmediately: true });
+
+  const toastTitle = ownedBefore > 0 ? 'Ekspansi Usaha' : 'Usaha Baru Berdiri';
+  const newCount = ownedBefore + 1;
+  showToast(
+    toastTitle,
+    cfg.name +
+      ' (' +
+      formatIntegerID(newCount) +
+      ' unit) \u00B7 +$' +
+      formatCurrencyValue(cfg.baseIncomePerHour) +
+      '/jam'
+  );
+
+  return true;
 }
 
-function applyBusinessDonutFrame(lengths, centerPct) {
-  let offset = 0;
-  businessDonutSegments.forEach(function (seg, idx) {
-    const raw = Number(lengths[idx]);
-    const len = Number.isFinite(raw) ? Math.max(0, Math.min(100, raw)) : 0;
-    const remainder = Math.max(0, 100 - len);
-    seg.setAttribute('stroke-dasharray', String(len) + ' ' + String(remainder));
-    seg.setAttribute('stroke-dashoffset', String(-offset));
-    offset += len;
-  });
-
-  if (businessDonutCenterValue) {
-    businessDonutCenterValue.textContent = formatBusinessDonutPercent(centerPct);
-  }
-}
-
+/**
+ * Menghentikan frame animasi diagram donat Usaha yang sedang berjalan.
+ */
 export function cancelBusinessDonutAnimation() {
-  if (businessDonutAnimState.rafId !== null && typeof root.cancelAnimationFrame === 'function') {
-    root.cancelAnimationFrame(businessDonutAnimState.rafId);
+  if (businessDonutFrameId !== null && typeof root.cancelAnimationFrame === 'function') {
+    root.cancelAnimationFrame(businessDonutFrameId);
   }
-  businessDonutAnimState.rafId = null;
-}
-
-function clearBusinessDonutPulse() {
-  if (businessDonutAnimState.pulseTimer !== null) {
-    clearTimeout(businessDonutAnimState.pulseTimer);
-    businessDonutAnimState.pulseTimer = null;
+  businessDonutFrameId = null;
+  if (businessDonutPulseTimer !== null && typeof root.clearTimeout === 'function') {
+    root.clearTimeout(businessDonutPulseTimer);
+    businessDonutPulseTimer = null;
   }
   if (businessDonutWrap) {
     businessDonutWrap.classList.remove('is-updating');
   }
 }
 
-function triggerBusinessDonutPulse() {
-  if (!businessDonutWrap) return;
-  businessDonutWrap.classList.remove('is-updating');
-  void businessDonutWrap.offsetWidth;
-  businessDonutWrap.classList.add('is-updating');
-  if (businessDonutAnimState.pulseTimer !== null) {
-    clearTimeout(businessDonutAnimState.pulseTimer);
+function getActiveDonutCenterSector(summary) {
+  if (!summary || summary.sectors.length === 0) return null;
+  if (focusedCompositionIndex !== null && summary.sectors[focusedCompositionIndex]) {
+    return summary.sectors[focusedCompositionIndex];
   }
-  businessDonutAnimState.pulseTimer = setTimeout(function () {
-    businessDonutAnimState.pulseTimer = null;
-    if (businessDonutWrap) {
-      businessDonutWrap.classList.remove('is-updating');
+  return summary.sectors[0];
+}
+
+function applyBusinessDonutFrame(pcts, centerPct, summary) {
+  let cumulative = 0;
+  const maxSlots = CONFIG.BUSINESS_DONUT_SLOTS;
+
+  businessDonutSegments.forEach(function (seg, idx) {
+    const pct = Math.max(0, Math.min(100, Number(pcts[idx]) || 0));
+    const dashOffset = idx === 0 ? 0 : -cumulative;
+    if (idx === maxSlots - 1) {
+      const isOther = Boolean(summary && summary.sectors[idx] && summary.sectors[idx].isOther);
+      seg.classList.toggle('business-donut__segment--other', isOther);
+      seg.classList.toggle('business-donut__segment--factory', !isOther);
     }
-  }, CONFIG.DONUT_PULSE_MS);
+    seg.setAttribute('stroke-dasharray', pct + ' ' + (100 - pct));
+    seg.setAttribute('stroke-dashoffset', String(dashOffset));
+    cumulative += pct;
+  });
+
+  currentRenderedPcts = pcts.slice();
+  currentRenderedCenterPct = centerPct;
+
+  const activeSector = getActiveDonutCenterSector(summary);
+  if (businessDonutCenterValue) {
+    businessDonutCenterValue.textContent = formatDonutPercent(centerPct);
+  }
+  if (businessDonutCenterLabel) {
+    businessDonutCenterLabel.textContent = activeSector ? activeSector.category : 'Belum aktif';
+  }
+}
+
+function syncBusinessCompositionFocus(summary) {
+  const hasFocus =
+    focusedCompositionIndex !== null &&
+    summary.sectors.length > 0 &&
+    focusedCompositionIndex < summary.sectors.length;
+
+  if (!hasFocus) {
+    focusedCompositionIndex = null;
+  }
+
+  businessDonutSegments.forEach(function (seg, idx) {
+    const exists = idx < summary.sectors.length && summary.sectors[idx].pct > 0;
+    seg.classList.toggle('is-active', hasFocus && idx === focusedCompositionIndex && exists);
+    seg.classList.toggle('is-dimmed', hasFocus && idx !== focusedCompositionIndex && exists);
+  });
+
+  if (businessCompositionList) {
+    const rows = businessCompositionList.querySelectorAll('.business-composition-row');
+    rows.forEach(function (row, idx) {
+      const active = hasFocus && idx === focusedCompositionIndex;
+      row.classList.toggle('is-active', active);
+      row.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  const activeSector = getActiveDonutCenterSector(summary);
+  if (businessDonutCenterValue) {
+    const pctVal = activeSector ? activeSector.pct : 0;
+    businessDonutCenterValue.textContent = formatDonutPercent(pctVal);
+    currentRenderedCenterPct = pctVal;
+  }
+  if (businessDonutCenterLabel) {
+    businessDonutCenterLabel.textContent = activeSector ? activeSector.category : 'Belum aktif';
+  }
 }
 
 /**
- * Menganimasikan segmen donat komposisi pendapatan Tab Usaha saat dibuka atau diperbarui.
+ * Menganimasikan segmen SVG & persentase tengah diagram donat secara halus.
  */
 export function animateBusinessDonut(options) {
+  cancelBusinessDonutAnimation();
   if (!hasDOM || businessDonutSegments.length === 0) return false;
-  const opts = options && typeof options === 'object' ? options : {};
-  const fromZero = opts.fromZero === true;
+
   const summary = getBusinessDashboardSummary();
-  const hasExplicitTargets =
-    Array.isArray(opts.targets) && opts.targets.length === businessDonutSegments.length;
+  const targetPcts = businessDonutSegments.map(function (_seg, idx) {
+    return summary.sectors[idx] ? summary.sectors[idx].pct : 0;
+  });
+  const activeSector = getActiveDonutCenterSector(summary);
+  const targetCenter = activeSector ? activeSector.pct : 0;
 
-  const targets = hasExplicitTargets
-    ? opts.targets.map(function (val) {
-        const parsed = Number(val);
-        return Number.isFinite(parsed) ? Math.max(0, Math.min(100, parsed)) : 0;
-      })
-    : summary.targets.slice();
-
-  const centerPct = Number.isFinite(Number(opts.centerPct))
-    ? Math.max(0, Math.min(100, Number(opts.centerPct)))
-    : hasExplicitTargets
-      ? targets[0] || 0
-      : summary.centerPct;
-
-  const centerLabel =
-    typeof opts.centerLabel === 'string'
-      ? opts.centerLabel
-      : hasExplicitTargets
-        ? null
-        : summary.centerLabel;
-
-  if (typeof centerLabel === 'string' && businessDonutCenterLabel) {
-    businessDonutCenterLabel.textContent = centerLabel;
-  }
-
-  const prevTargets = businessDonutAnimState.targetLengths;
-  const hasChanged =
-    !businessDonutAnimState.initialized ||
-    Math.abs(centerPct - businessDonutAnimState.targetCenterPct) > CONFIG.DONUT_EPSILON ||
-    targets.some(function (val, idx) {
-      return Math.abs(val - (prevTargets[idx] || 0)) > CONFIG.DONUT_EPSILON;
-    });
-
-  const prefersReduced =
+  const prefersReducedMotion =
     typeof root.matchMedia === 'function' &&
     root.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const canAnimate = typeof root.requestAnimationFrame === 'function' && !prefersReduced;
 
-  const fromLengths =
-    fromZero || !businessDonutAnimState.initialized
-      ? targets.map(function () {
-          return 0;
-        })
-      : businessDonutAnimState.currentLengths.slice();
-  const fromCenterPct =
-    fromZero || !businessDonutAnimState.initialized ? 0 : businessDonutAnimState.currentCenterPct;
+  const forceInstant = Boolean(options && options.instant);
 
-  businessDonutAnimState.targetLengths = targets.slice();
-  businessDonutAnimState.targetCenterPct = centerPct;
-
-  const shouldAnimate = canAnimate && (fromZero || hasChanged) && targets.some(function (v) { return v > 0; });
-
-  if (!shouldAnimate) {
-    cancelBusinessDonutAnimation();
-    businessDonutAnimState.initialized = true;
-    businessDonutAnimState.currentLengths = targets.slice();
-    businessDonutAnimState.currentCenterPct = centerPct;
-    applyBusinessDonutFrame(targets, centerPct);
-    applyBusinessDonutHighlight(summary);
-    return false;
+  if (
+    prefersReducedMotion ||
+    forceInstant ||
+    typeof root.requestAnimationFrame !== 'function'
+  ) {
+    applyBusinessDonutFrame(targetPcts, targetCenter, summary);
+    syncBusinessCompositionFocus(summary);
+    return true;
   }
 
-  if (!fromZero && businessDonutAnimState.initialized && hasChanged) {
-    triggerBusinessDonutPulse();
-  }
+  const fromZero = Boolean(options && options.fromZero);
+  const startPcts = businessDonutSegments.map(function (_seg, idx) {
+    if (fromZero) return 0;
+    return Number.isFinite(currentRenderedPcts[idx]) ? currentRenderedPcts[idx] : 0;
+  });
+  const startCenter = fromZero
+    ? 0
+    : Number.isFinite(currentRenderedCenterPct)
+      ? currentRenderedCenterPct
+      : 0;
 
-  businessDonutAnimState.initialized = true;
-  cancelBusinessDonutAnimation();
-
-  if (fromZero) {
-    businessDonutAnimState.currentLengths = fromLengths.slice();
-    businessDonutAnimState.currentCenterPct = fromCenterPct;
-    applyBusinessDonutFrame(fromLengths, fromCenterPct);
-  }
-
-  const startTs =
-    typeof performance !== 'undefined' && typeof performance.now === 'function'
-      ? performance.now()
-      : Date.now();
-
-  function stepBusinessDonut(nowTs) {
-    const rawProgress = (nowTs - startTs) / CONFIG.DONUT_ANIM_DURATION_MS;
-    const clamped = Math.max(0, Math.min(1, rawProgress));
-    const eased = 1 - Math.pow(1 - clamped, CONFIG.CHART_EASE_POWER);
-
-    const frameLengths = targets.map(function (targetLen, idx) {
-      return fromLengths[idx] + (targetLen - fromLengths[idx]) * eased;
+  const hasDelta =
+    Math.abs(targetCenter - startCenter) > CONFIG.DONUT_EPSILON ||
+    targetPcts.some(function (t, idx) {
+      return Math.abs(t - startPcts[idx]) > CONFIG.DONUT_EPSILON;
     });
-    const frameCenterPct = fromCenterPct + (centerPct - fromCenterPct) * eased;
 
-    businessDonutAnimState.currentLengths = frameLengths;
-    businessDonutAnimState.currentCenterPct = frameCenterPct;
-    applyBusinessDonutFrame(frameLengths, frameCenterPct);
+  if (!hasDelta) {
+    applyBusinessDonutFrame(targetPcts, targetCenter, summary);
+    syncBusinessCompositionFocus(summary);
+    return true;
+  }
 
-    if (clamped < 1) {
-      businessDonutAnimState.rafId = root.requestAnimationFrame(stepBusinessDonut);
-    } else {
-      businessDonutAnimState.rafId = null;
-      businessDonutAnimState.currentLengths = targets.slice();
-      businessDonutAnimState.currentCenterPct = centerPct;
-      applyBusinessDonutFrame(targets, centerPct);
-      applyBusinessDonutHighlight(summary);
+  if (businessDonutWrap && summary.sectors.length > 0 && !fromZero) {
+    businessDonutWrap.classList.remove('is-updating');
+    void businessDonutWrap.offsetWidth;
+    businessDonutWrap.classList.add('is-updating');
+    if (typeof root.setTimeout === 'function') {
+      businessDonutPulseTimer = root.setTimeout(function () {
+        businessDonutPulseTimer = null;
+        if (businessDonutWrap) businessDonutWrap.classList.remove('is-updating');
+      }, CONFIG.DONUT_PULSE_MS);
     }
   }
 
-  businessDonutAnimState.rafId = root.requestAnimationFrame(stepBusinessDonut);
+  applyBusinessDonutFrame(startPcts, startCenter, summary);
+
+  const duration = CONFIG.DONUT_ANIM_DURATION_MS;
+  const startTime =
+    typeof root.performance !== 'undefined' && typeof root.performance.now === 'function'
+      ? root.performance.now()
+      : Date.now();
+
+  function stepBusinessDonut(now) {
+    const currentNow = typeof now === 'number' ? now : Date.now();
+    const progress = Math.min(1, Math.max(0, (currentNow - startTime) / duration));
+    const eased =
+      1 - Math.pow(1 - progress, CONFIG.CHART_EASE_POWER);
+
+    const framePcts = targetPcts.map(function (target, idx) {
+      return startPcts[idx] + (target - startPcts[idx]) * eased;
+    });
+    const frameCenterPct = startCenter + (targetCenter - startCenter) * eased;
+
+    applyBusinessDonutFrame(framePcts, frameCenterPct, summary);
+
+    if (progress < 1) {
+      businessDonutFrameId = root.requestAnimationFrame(stepBusinessDonut);
+    } else {
+      businessDonutFrameId = null;
+      applyBusinessDonutFrame(targetPcts, targetCenter, summary);
+      syncBusinessCompositionFocus(summary);
+    }
+  }
+
+  businessDonutFrameId = root.requestAnimationFrame(stepBusinessDonut);
   return true;
 }
 
-function renderCompositionRows(summary) {
-  if (!businessCompositionList || !businessCompositionEmpty) return;
+function renderBusinessCompositionRows(summary) {
+  if (!hasDOM || !businessCompositionList || !businessCompositionEmpty) return;
 
   if (summary.sectors.length === 0) {
-    focusedCompositionIndex = null;
     businessCompositionList.innerHTML = '';
     businessCompositionList.hidden = true;
     businessCompositionEmpty.hidden = false;
     return;
   }
 
-  if (focusedCompositionIndex !== null && focusedCompositionIndex >= summary.sectors.length) {
-    focusedCompositionIndex = null;
-  }
-
   businessCompositionEmpty.hidden = true;
   businessCompositionList.hidden = false;
   businessCompositionList.innerHTML = '';
 
+  const fragment = document.createDocumentFragment();
   summary.sectors.forEach(function (sector, idx) {
-    const rowBtn = document.createElement('button');
-    rowBtn.type = 'button';
-    rowBtn.className = 'business-composition-row';
-    rowBtn.setAttribute('data-sector-idx', String(idx));
-    rowBtn.setAttribute('aria-pressed', focusedCompositionIndex === idx ? 'true' : 'false');
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'business-composition-row';
+    row.setAttribute('data-sector-index', String(idx));
+    row.setAttribute('aria-pressed', focusedCompositionIndex === idx ? 'true' : 'false');
 
     const left = document.createElement('span');
     left.className = 'business-composition-row__left';
 
     const swatch = document.createElement('span');
     swatch.className =
-      'business-composition-row__swatch business-composition-row__swatch--' +
-      (sector.isOther ? 'other' : String(idx));
+      'business-composition-row__swatch ' +
+      (sector.isOther
+        ? 'business-composition-row__swatch--other'
+        : 'business-composition-row__swatch--' + idx);
     swatch.setAttribute('aria-hidden', 'true');
 
     const name = document.createElement('span');
     name.className = 'business-composition-row__name';
-    name.textContent = sector.category + ' · ' + formatIntegerID(sector.count) + ' unit';
+    name.textContent = sector.category;
 
     left.appendChild(swatch);
     left.appendChild(name);
@@ -399,215 +544,401 @@ function renderCompositionRows(summary) {
     const income = document.createElement('span');
     income.className = 'business-composition-row__income';
     income.textContent = '$' + formatCurrencyValue(sector.incomePerHour) + '/jam';
+    income.title = '$' + formatFullCurrencyValue(sector.incomePerHour) + '/jam';
 
-    const pct = document.createElement('strong');
+    const pct = document.createElement('span');
     pct.className = 'business-composition-row__pct';
-    pct.textContent = formatBusinessDonutPercent(sector.pct);
+    pct.textContent = formatDonutPercent(sector.pct);
 
     right.appendChild(income);
     right.appendChild(pct);
 
-    rowBtn.appendChild(left);
-    rowBtn.appendChild(right);
-    businessCompositionList.appendChild(rowBtn);
+    row.appendChild(left);
+    row.appendChild(right);
+    fragment.appendChild(row);
   });
+
+  businessCompositionList.appendChild(fragment);
 }
 
 /**
- * Merender seluruh ringkasan dasbor Usaha, komposisi sektor, dan daftar perusahaan yang dimiliki.
+ * Memperbarui indikator saldo & keterjangkauan tombol usaha secara langsung.
  */
-export function renderBusinessCompanies() {
+export function renderBusinessBalance() {
+  if (!hasDOM) return;
+
+  if (businessCategoryBalance) {
+    businessCategoryBalance.textContent = '$' + formatCurrencyValue(state.balance);
+    businessCategoryBalance.title = '$' + formatFullCurrencyValue(state.balance);
+  }
+
+  if (businessCompanyList) {
+    const expandBtns = businessCompanyList.querySelectorAll('[data-expand-business]');
+    expandBtns.forEach(function (btn) {
+      const bizId = btn.getAttribute('data-expand-business');
+      const nextCost = getBusinessNextUnitCost(bizId);
+      btn.disabled = !(Number.isFinite(nextCost) && state.balance >= nextCost);
+    });
+  }
+
+  syncBusinessCategoryFooterUI();
+}
+
+function syncBusinessCategoryFooterUI() {
+  if (!hasDOM || !businessCategoryFooter || !businessBuyBtn) return;
+
+  const cfg = selectedBusinessCategory ? getBusinessConfigByIdOrName(selectedBusinessCategory) : null;
+  if (!cfg) {
+    businessCategoryFooter.hidden = true;
+    businessBuyBtn.disabled = true;
+    return;
+  }
+
+  const ownedCount = getBusinessOwnedCount(cfg.id);
+  const nextCost = getBusinessNextUnitCost(cfg.id);
+  const canAfford = Number.isFinite(nextCost) && state.balance >= nextCost;
+  const costText = '$' + formatCurrencyValue(nextCost);
+
+  businessCategoryFooter.hidden = false;
+  if (businessSelectedName) {
+    businessSelectedName.textContent = cfg.name;
+  }
+  if (businessSelectedIncome) {
+    businessSelectedIncome.textContent = '+$' + formatCurrencyValue(cfg.baseIncomePerHour) + '/jam per unit';
+    businessSelectedIncome.title = '+$' + formatFullCurrencyValue(cfg.baseIncomePerHour) + '/jam per unit';
+  }
+  if (businessSelectedOwned) {
+    businessSelectedOwned.textContent = formatIntegerID(ownedCount) + ' unit dimiliki';
+  }
+
+  businessBuyBtn.disabled = !canAfford;
+  businessBuyBtn.title = '$' + formatFullCurrencyValue(nextCost);
+  if (canAfford) {
+    businessBuyBtn.textContent =
+      (ownedCount > 0 ? 'Tambah Unit \u00B7 ' : 'Dirikan Usaha \u00B7 ') + costText;
+  } else {
+    businessBuyBtn.textContent = 'Saldo belum cukup \u00B7 butuh ' + costText;
+  }
+}
+
+/**
+ * Merender kartu pemilih kategori usaha beserta harga unit berikutnya & lencana kepemilikan.
+ */
+export function renderBusinessCategoryScreen() {
+  if (!hasDOM || !businessCategoryGrid) return;
+
+  if (!selectedBusinessCategory && CONFIG.BUSINESS_CATEGORIES.length > 0) {
+    selectedBusinessCategory = CONFIG.BUSINESS_CATEGORIES[0].name;
+  }
+
+  businessCategoryGrid.innerHTML = '';
+  const fragment = document.createDocumentFragment();
+
+  CONFIG.BUSINESS_CATEGORIES.forEach(function (cfg) {
+    const ownedCount = getBusinessOwnedCount(cfg.id);
+    const nextCost = getBusinessNextUnitCost(cfg.id);
+    const isSelected = Boolean(
+      selectedBusinessCategory &&
+      selectedBusinessCategory.toLowerCase() === cfg.name.toLowerCase()
+    );
+
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'business-category-card' + (isSelected ? ' is-selected' : '');
+    card.setAttribute('data-business-category', cfg.name);
+    card.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+
+    if (ownedCount > 0) {
+      const badge = document.createElement('span');
+      badge.className = 'business-category-card__badge';
+      badge.textContent = formatIntegerID(ownedCount) + ' unit';
+      card.appendChild(badge);
+    }
+
+    const art = document.createElement('span');
+    art.className = 'business-category-card__art';
+    art.setAttribute('aria-hidden', 'true');
+    art.innerHTML = '<svg viewBox="0 0 48 48"><use href="#' + cfg.iconId + '"></use></svg>';
+
+    const name = document.createElement('span');
+    name.className = 'business-category-card__name';
+    name.textContent = cfg.name;
+
+    const priceLabel = document.createElement('span');
+    priceLabel.className = 'business-category-card__price-label';
+    priceLabel.textContent = ownedCount > 0 ? 'Biaya ekspansi' : 'Biaya pendirian';
+
+    const price = document.createElement('span');
+    price.className = 'business-category-card__price';
+    price.textContent = '$' + formatCurrencyValue(nextCost);
+    price.title = '$' + formatFullCurrencyValue(nextCost);
+
+    const yieldEl = document.createElement('span');
+    yieldEl.className = 'business-category-card__yield';
+    yieldEl.textContent = '+$' + formatCurrencyValue(cfg.baseIncomePerHour) + '/jam';
+    yieldEl.title = '+$' + formatFullCurrencyValue(cfg.baseIncomePerHour) + '/jam';
+
+    card.appendChild(art);
+    card.appendChild(name);
+    card.appendChild(priceLabel);
+    card.appendChild(price);
+    card.appendChild(yieldEl);
+    fragment.appendChild(card);
+  });
+
+  businessCategoryGrid.appendChild(fragment);
+  renderBusinessBalance();
+}
+
+/**
+ * Merender seluruh dasbor Usaha: kartu ringkasan pendapatan, komposisi sektor, dan daftar perusahaan.
+ */
+export function renderBusinessCompanies(options) {
+  if (!hasDOM) return;
+
   const summary = getBusinessDashboardSummary();
+
+  if (focusedCompositionIndex !== null && focusedCompositionIndex >= summary.sectors.length) {
+    focusedCompositionIndex = null;
+  }
 
   if (businessHeaderMeta) {
     businessHeaderMeta.textContent = formatIntegerID(summary.totalUnits) + ' unit aktif';
   }
   if (businessRevenueValue) {
     businessRevenueValue.textContent = '$' + formatCurrencyValue(summary.totalHourlyIncome);
+    businessRevenueValue.title = '$' + formatFullCurrencyValue(summary.totalHourlyIncome);
   }
   if (businessUnitCount) {
     businessUnitCount.textContent = formatIntegerID(summary.totalUnits) + ' unit';
   }
   if (businessTopSector) {
-    businessTopSector.textContent = summary.topSectorName || 'Belum ada';
+    businessTopSector.textContent =
+      summary.sectors.length > 0 ? summary.sectors[0].category : 'Belum ada';
   }
+  if (businessChartSubtitle) {
+    businessChartSubtitle.textContent =
+      summary.sectors.length > 0 ? summary.sectors.length + ' sektor \u00B7 per jam' : 'Per jam';
+  }
+
+  renderBusinessCompositionRows(summary);
+
+  const shouldAnimate = Boolean(options && options.animateDonut);
+  animateBusinessDonut({
+    fromZero: Boolean(options && options.fromZero),
+    instant: !shouldAnimate && !(options && options.fromZero)
+  });
+
   if (businessCompaniesCount) {
-    businessCompaniesCount.textContent = formatIntegerID(summary.owned.length) + ' kategori';
+    businessCompaniesCount.textContent = formatIntegerID(summary.uniqueCategoryCount) + ' kategori';
   }
-
-  if (businessDonutSvg) {
-    if (summary.sectors.length === 0) {
-      businessDonutSvg.setAttribute(
-        'aria-label',
-        'Diagram komposisi pendapatan usaha belum aktif karena belum ada unit usaha'
-      );
-    } else {
-      const desc = summary.sectors
-        .map(function (sector) {
-          return sector.category + ' ' + formatBusinessDonutPercent(sector.pct);
-        })
-        .join(', ');
-      businessDonutSvg.setAttribute('aria-label', 'Diagram komposisi: ' + desc);
-    }
-  }
-
-  renderCompositionRows(summary);
-  applyBusinessDonutHighlight(summary);
 
   if (businessCompanyList && businessEmptyState) {
-    businessCompanyList.innerHTML = '';
     if (summary.owned.length === 0) {
+      businessCompanyList.innerHTML = '';
       businessCompanyList.hidden = true;
       businessEmptyState.hidden = false;
     } else {
       businessEmptyState.hidden = true;
       businessCompanyList.hidden = false;
-      summary.owned.forEach(function (business) {
+      businessCompanyList.innerHTML = '';
+
+      const fragment = document.createDocumentFragment();
+      summary.owned.forEach(function (entry) {
         const card = document.createElement('article');
         card.className = 'business-company-card';
 
         const top = document.createElement('div');
         top.className = 'business-company-card__top';
 
-        const icon = document.createElement('div');
+        const icon = document.createElement('span');
         icon.className = 'business-company-card__icon';
         icon.setAttribute('aria-hidden', 'true');
-        icon.textContent = business.category.trim().slice(0, 1).toUpperCase();
+        if (entry.iconId) {
+          icon.innerHTML = '<svg viewBox="0 0 48 48"><use href="#' + entry.iconId + '"></use></svg>';
+        } else {
+          icon.textContent = entry.category.charAt(0).toUpperCase();
+        }
 
         const identity = document.createElement('div');
         identity.className = 'business-company-card__identity';
-        const name = document.createElement('h3');
-        name.textContent = business.category;
-        const count = document.createElement('span');
-        count.textContent = formatIntegerID(business.count || 1) + ' unit beroperasi';
-        identity.appendChild(name);
-        identity.appendChild(count);
+
+        const title = document.createElement('h3');
+        title.textContent = entry.category;
+
+        const meta = document.createElement('span');
+        meta.textContent = formatIntegerID(entry.count) + ' unit beroperasi';
+
+        identity.appendChild(title);
+        identity.appendChild(meta);
 
         const right = document.createElement('div');
         right.className = 'business-company-card__right';
-        const amount = document.createElement('strong');
-        amount.textContent = '$' + formatCurrencyValue(business.incomePerHour || 0);
-        const unit = document.createElement('span');
-        unit.textContent = 'per jam';
-        right.appendChild(amount);
-        right.appendChild(unit);
+
+        const incomeVal = document.createElement('strong');
+        incomeVal.textContent = '+$' + formatCurrencyValue(entry.incomePerHour);
+        incomeVal.title = '$' + formatFullCurrencyValue(entry.incomePerHour) + '/jam';
+
+        const incomeUnit = document.createElement('span');
+        incomeUnit.textContent = 'per jam';
+
+        right.appendChild(incomeVal);
+        right.appendChild(incomeUnit);
 
         top.appendChild(icon);
         top.appendChild(identity);
         top.appendChild(right);
         card.appendChild(top);
-        businessCompanyList.appendChild(card);
-      });
-    }
-  }
 
-  if (businessScreen && !businessScreen.hidden && businessDonutAnimState.initialized) {
-    animateBusinessDonut();
+        const cfg = entry.id ? getBusinessConfigByIdOrName(entry.id) : getBusinessConfigByIdOrName(entry.category);
+        if (cfg) {
+          const actions = document.createElement('div');
+          actions.className = 'business-company-card__actions';
+
+          const nextInfo = document.createElement('span');
+          nextInfo.className = 'business-company-card__next-info';
+          nextInfo.textContent = 'Ekspansi: +$' + formatCurrencyValue(cfg.baseIncomePerHour) + '/jam';
+
+          const nextCost = getBusinessNextUnitCost(cfg.id);
+          const expandBtn = document.createElement('button');
+          expandBtn.type = 'button';
+          expandBtn.className = 'business-company-card__expand-btn';
+          expandBtn.setAttribute('data-expand-business', cfg.id);
+          expandBtn.disabled = !(Number.isFinite(nextCost) && state.balance >= nextCost);
+          expandBtn.title = 'Tambah unit ' + cfg.name + ' ($' + formatFullCurrencyValue(nextCost) + ')';
+          expandBtn.textContent = '+ Unit \u00B7 $' + formatCurrencyValue(nextCost);
+
+          actions.appendChild(nextInfo);
+          actions.appendChild(expandBtn);
+          card.appendChild(actions);
+        }
+
+        fragment.appendChild(card);
+      });
+      businessCompanyList.appendChild(fragment);
+    }
   }
 }
 
 function openBusinessCategoryScreen() {
-  if (!businessCategoryScreen) return;
-  isBusinessCategoryOpen = true;
+  if (!businessScreen || !businessCategoryScreen) return;
   cancelBusinessDonutAnimation();
-  clearBusinessDonutPulse();
-  if (businessScreen) {
-    businessScreen.hidden = true;
-    businessScreen.classList.remove('screen--active');
-  }
+  businessScreen.hidden = true;
   businessCategoryScreen.hidden = false;
-  businessCategoryScreen.classList.add('screen--active');
-  const scrollEl = businessCategoryScreen.querySelector('.business-category-scroll');
-  if (scrollEl) {
-    scrollEl.scrollTop = 0;
+
+  if (
+    !businessHistoryPushed &&
+    root.history &&
+    typeof root.history.pushState === 'function'
+  ) {
+    try {
+      root.history.pushState({ businessSubscreen: 'category' }, '');
+      businessHistoryPushed = true;
+    } catch (_e) {
+      businessHistoryPushed = false;
+    }
   }
-  if (businessCategoryGrid) {
-    businessCategoryGrid.querySelectorAll('.business-category-card').forEach(function (card) {
-      card.classList.remove('is-selected');
-      card.setAttribute('aria-pressed', 'false');
-    });
-  }
+
+  renderBusinessCategoryScreen();
+  const scrollArea = businessCategoryScreen.querySelector('.business-category-scroll');
+  if (scrollArea) scrollArea.scrollTop = 0;
 }
 
+/**
+ * Menutup layar pemilih kategori bisnis baru dan kembali ke dasbor Usaha.
+ */
 export function closeBusinessCategoryScreen() {
-  isBusinessCategoryOpen = false;
-  if (businessCategoryScreen) {
-    businessCategoryScreen.hidden = true;
-    businessCategoryScreen.classList.remove('screen--active');
-  }
-  if (businessScreen && state.activeTab === 'Business') {
+  if (!businessScreen || !businessCategoryScreen) return;
+  businessHistoryPushed = false;
+  businessCategoryScreen.hidden = true;
+  if (state.activeTab === 'Business') {
     businessScreen.hidden = false;
-    businessScreen.classList.add('screen--active');
-    renderBusinessCompanies();
-    animateBusinessDonut({ fromZero: true });
-  }
-}
-
-export function resetBusinessNavigation() {
-  isBusinessCategoryOpen = false;
-  focusedCompositionIndex = null;
-  cancelBusinessDonutAnimation();
-  clearBusinessDonutPulse();
-  businessDonutAnimState.initialized = false;
-  if (businessCategoryScreen) {
-    businessCategoryScreen.hidden = true;
-    businessCategoryScreen.classList.remove('screen--active');
+    renderBusinessCompanies({ animateDonut: true });
   }
 }
 
 /**
- * Mengembalikan navigasi Tab Usaha satu langkah ke dasbor Usaha
- * ketika pengguna menekan tombol Tab Usaha lagi.
+ * Menutup sub-layar Tab Usaha saat berpindah tab utama.
+ */
+export function resetBusinessNavigation() {
+  cancelBusinessDonutAnimation();
+  businessHistoryPushed = false;
+  focusedCompositionIndex = null;
+  if (businessCategoryScreen) businessCategoryScreen.hidden = true;
+}
+
+/**
+ * Melangkah mundur satu tingkat di dalam Tab Usaha; mengembalikan true jika ada sub-layar tertutup.
  */
 export function stepBackBusinessNavigation() {
-  if (state.activeTab !== 'Business') return false;
-  if (isBusinessCategoryOpen || (businessCategoryScreen && !businessCategoryScreen.hidden)) {
+  if (businessCategoryScreen && !businessCategoryScreen.hidden) {
     closeBusinessCategoryScreen();
     return true;
   }
   return false;
 }
 
+function toggleFocusedSector(index) {
+  const summary = getBusinessDashboardSummary();
+  if (index < 0 || index >= summary.sectors.length || summary.sectors[index].pct <= 0) {
+    return;
+  }
+  focusedCompositionIndex = focusedCompositionIndex === index ? null : index;
+  syncBusinessCompositionFocus(summary);
+}
+
 /**
- * Mendaftarkan event listener khusus tab Usaha (tombol mulai, interaksi donat & pemilih kategori).
+ * Mengikat event klik & papan ketik untuk dasbor Usaha dan pemilih kategori bisnis.
  */
 export function bindBusinessEvents() {
   if (!hasDOM) return;
 
-  if (businessStartBtn && businessCategoryScreen) {
-    businessStartBtn.addEventListener('click', openBusinessCategoryScreen);
+  if (businessStartBtn) {
+    businessStartBtn.addEventListener('click', function () {
+      openBusinessCategoryScreen();
+    });
   }
-  if (businessEmptyStartBtn && businessCategoryScreen) {
-    businessEmptyStartBtn.addEventListener('click', openBusinessCategoryScreen);
+
+  if (businessEmptyStartBtn) {
+    businessEmptyStartBtn.addEventListener('click', function () {
+      openBusinessCategoryScreen();
+    });
+  }
+
+  businessDonutSegments.forEach(function (seg, idx) {
+    seg.addEventListener('click', function () {
+      toggleFocusedSector(idx);
+    });
+  });
+
+  if (businessDonutCenter) {
+    businessDonutCenter.addEventListener('click', function () {
+      if (focusedCompositionIndex !== null) {
+        focusedCompositionIndex = null;
+        syncBusinessCompositionFocus(getBusinessDashboardSummary());
+      }
+    });
   }
 
   if (businessCompositionList) {
     businessCompositionList.addEventListener('click', function (event) {
-      const row = event.target.closest('[data-sector-idx]');
+      const row = event.target.closest('.business-composition-row');
       if (!row) return;
-      const idx = Number(row.getAttribute('data-sector-idx'));
-      if (!Number.isInteger(idx)) return;
-      focusedCompositionIndex = focusedCompositionIndex === idx ? null : idx;
-      applyBusinessDonutHighlight(getBusinessDashboardSummary());
+      const idx = Number(row.getAttribute('data-sector-index'));
+      if (Number.isInteger(idx)) {
+        toggleFocusedSector(idx);
+      }
     });
   }
 
-  if (businessDonutSvg) {
-    businessDonutSegments.forEach(function (seg, idx) {
-      seg.addEventListener('click', function () {
-        const summary = getBusinessDashboardSummary();
-        if (idx >= summary.sectors.length) return;
-        focusedCompositionIndex = focusedCompositionIndex === idx ? null : idx;
-        applyBusinessDonutHighlight(summary);
-      });
-    });
-  }
-
-  if (businessDonutCenter) {
-    businessDonutCenter.addEventListener('click', function () {
-      if (focusedCompositionIndex === null) return;
-      focusedCompositionIndex = null;
-      applyBusinessDonutHighlight(getBusinessDashboardSummary());
+  if (businessCompanyList) {
+    businessCompanyList.addEventListener('click', function (event) {
+      const expandBtn = event.target.closest('[data-expand-business]');
+      if (!expandBtn || expandBtn.disabled) return;
+      const bizId = expandBtn.getAttribute('data-expand-business');
+      if (bizId) {
+        buyBusiness(bizId);
+      }
     });
   }
 
@@ -615,12 +946,32 @@ export function bindBusinessEvents() {
     businessCategoryGrid.addEventListener('click', function (event) {
       const card = event.target.closest('[data-business-category]');
       if (!card) return;
-      selectedBusinessCategory = card.getAttribute('data-business-category');
-      businessCategoryGrid.querySelectorAll('.business-category-card').forEach(function (item) {
-        const selected = item === card;
-        item.classList.toggle('is-selected', selected);
-        item.setAttribute('aria-pressed', selected ? 'true' : 'false');
+      const category = card.getAttribute('data-business-category');
+      if (!category) return;
+      selectedBusinessCategory = category;
+      const cards = businessCategoryGrid.querySelectorAll('[data-business-category]');
+      cards.forEach(function (btn) {
+        const isCurrent = btn === card;
+        btn.classList.toggle('is-selected', isCurrent);
+        btn.setAttribute('aria-pressed', isCurrent ? 'true' : 'false');
       });
+      syncBusinessCategoryFooterUI();
+    });
+  }
+
+  if (businessBuyBtn) {
+    businessBuyBtn.addEventListener('click', function () {
+      if (!businessBuyBtn.disabled && selectedBusinessCategory) {
+        buyBusiness(selectedBusinessCategory);
+      }
+    });
+  }
+
+  if (typeof root.addEventListener === 'function') {
+    root.addEventListener('popstate', function () {
+      if (businessCategoryScreen && !businessCategoryScreen.hidden) {
+        closeBusinessCategoryScreen();
+      }
     });
   }
 
@@ -631,7 +982,9 @@ export function bindBusinessEvents() {
       (!resetModal || resetModal.hidden) &&
       (!offlineModal || offlineModal.hidden)
     ) {
-      stepBackBusinessNavigation();
+      if (businessCategoryScreen && !businessCategoryScreen.hidden) {
+        closeBusinessCategoryScreen();
+      }
     }
   });
 }

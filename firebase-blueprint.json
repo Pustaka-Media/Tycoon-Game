@@ -147,6 +147,38 @@
         }
       },
       "required": ["userId", "assetId", "units", "avgEntry", "updatedAt"]
+    },
+    "OwnedBusiness": {
+      "title": "OwnedBusiness",
+      "description": "Kepemilikan unit usaha pemain per kategori di Firestore",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "businessId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "count": {
+          "type": "integer"
+        },
+        "incomePerHour": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "businessId", "category", "count", "incomePerHour", "updatedAt"]
     }
   },
   "firestore": {
@@ -167,6 +199,12 @@
         "$ref": "#/entities/PortfolioHolding"
       },
       "description": "Posisi kepemilikan portofolio per aset milik pemain per UID"
+    },
+    "/playerSaves/{userId}/businesses/{businessId}": {
+      "schema": {
+        "$ref": "#/entities/OwnedBusiness"
+      },
+      "description": "Unit usaha per kategori milik pemain per UID"
     }
   }
 }

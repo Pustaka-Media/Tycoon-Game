@@ -10,6 +10,7 @@ import { hasDOM, root, getEl } from '../utils/dom.js';
 import {
   state,
   runtime,
+  getBusinessConfigByIdOrName,
   getStorage,
   calculateOfflineBonus,
   writeSaveImmediate,
@@ -43,7 +44,10 @@ import {
   bindInvestingEvents
 } from '../tabs/investing/investing.js';
 import {
+  getTotalBusinessHourlyIncome,
+  renderBusinessBalance,
   renderBusinessCompanies,
+  renderBusinessCategoryScreen,
   animateBusinessDonut,
   resetBusinessNavigation,
   stepBackBusinessNavigation,
@@ -131,16 +135,32 @@ export function loadState() {
       }
 
       state.ownedBusinesses = Array.isArray(parsed.ownedBusinesses)
-        ? parsed.ownedBusinesses.filter(function (business) {
-            return business && typeof business === 'object' && typeof business.category === 'string' && business.category.trim();
-          }).map(function (business) {
-            return {
-              category: business.category.trim(),
-              count: Math.max(1, Math.floor(Number(business.count) || 1)),
-              incomePerHour: Math.max(0, Number(business.incomePerHour) || 0),
-              purchasedAt: Number(business.purchasedAt) || now
-            };
-          })
+        ? parsed.ownedBusinesses
+            .filter(function (business) {
+              return (
+                business &&
+                typeof business === 'object' &&
+                ((typeof business.id === 'string' && business.id.trim()) ||
+                  (typeof business.category === 'string' && business.category.trim()))
+              );
+            })
+            .map(function (business) {
+              const cfg = getBusinessConfigByIdOrName(business.id || business.category);
+              const count = Math.max(1, Math.floor(Number(business.count) || 1));
+              const rawIncome = Number(business.incomePerHour);
+              const fallbackIncome = cfg ? cfg.baseIncomePerHour * count : 0;
+              const entry = {
+                category: cfg ? cfg.name : business.category.trim(),
+                count: count,
+                incomePerHour:
+                  Number.isFinite(rawIncome) && rawIncome >= 0 ? rawIncome : fallbackIncome,
+                purchasedAt: Number(business.purchasedAt) || now
+              };
+              if (cfg) {
+                entry.id = cfg.id;
+              }
+              return entry;
+            })
         : [];
       state.holdings = {};
       state.lastPrices = {};
@@ -190,9 +210,11 @@ export function loadState() {
         state.startDate = Number.isFinite(start) && start > 0 ? start : now;
         const previousSeen = Number.isFinite(seen) && seen > 0 ? seen : now;
 
-        // Hitung penghasilan luring sejak lastSeen (Tim Otomatis + dividen/sewa portofolio)
+        // Hitung penghasilan luring sejak lastSeen (Tim Otomatis + dividen/sewa portofolio + arus kas usaha)
         const totalOfflineRatePerSec =
-          state.perSecond + getTotalInvestmentHourlyYield() / CONFIG.SECONDS_PER_HOUR;
+          state.perSecond +
+          (getTotalInvestmentHourlyYield() + getTotalBusinessHourlyIncome()) /
+            CONFIG.SECONDS_PER_HOUR;
         const offlineResult = calculateOfflineBonus(totalOfflineRatePerSec, now - previousSeen);
         if (offlineResult.bonus > 0) {
           state.balance = Math.round((state.balance + offlineResult.bonus) * 100) / 100;
@@ -331,6 +353,13 @@ function bindGlobalEvents() {
         } else {
           renderInvestingScreen();
         }
+      } else if (state.activeTab === 'Business') {
+        renderBusinessCompanies();
+        if (businessCategoryScreen && !businessCategoryScreen.hidden) {
+          renderBusinessCategoryScreen();
+        } else {
+          renderBusinessBalance();
+        }
       } else if (state.activeTab === 'Profile') {
         renderProfileStats();
       }
@@ -341,7 +370,7 @@ function bindGlobalEvents() {
 }
 
 /**
- * Satu siklus pendapatan pasif per detik (termasuk dividen Saham & sewa Properti).
+ * Satu siklus pendapatan pasif per detik (Tim Otomatis + dividen/sewa portofolio + arus kas usaha).
  */
 export function runPassiveTick() {
   const hourlyYield = getTotalInvestmentHourlyYield();
@@ -355,7 +384,18 @@ export function runPassiveTick() {
     runtime.investmentYieldCarry = Math.max(0, runtime.investmentYieldCarry - realizedInvest);
   }
 
-  const totalGain = state.perSecond + realizedInvest;
+  const hourlyBusiness = getTotalBusinessHourlyIncome();
+  const businessPerSec = hourlyBusiness / CONFIG.SECONDS_PER_HOUR;
+  if (Number.isFinite(businessPerSec) && businessPerSec > 0) {
+    runtime.businessYieldCarry += businessPerSec;
+  }
+
+  const realizedBusiness = Math.floor(runtime.businessYieldCarry * 100) / 100;
+  if (realizedBusiness > 0) {
+    runtime.businessYieldCarry = Math.max(0, runtime.businessYieldCarry - realizedBusiness);
+  }
+
+  const totalGain = state.perSecond + realizedInvest + realizedBusiness;
   if (!Number.isFinite(totalGain) || totalGain <= 0) return;
 
   state.balance = Math.round((state.balance + totalGain) * 100) / 100;
@@ -371,6 +411,8 @@ export function runPassiveTick() {
       } else {
         renderInvestingScreen();
       }
+    } else if (state.activeTab === 'Business') {
+      renderBusinessBalance();
     } else if (state.activeTab === 'Profile') {
       renderProfileStats();
     }
@@ -426,7 +468,8 @@ function isFreshLocalProgress() {
     state.totalEarned === 0 &&
     upgradeCount === 0 &&
     milestoneCount === 0 &&
-    Object.keys(state.holdings || {}).length === 0
+    Object.keys(state.holdings || {}).length === 0 &&
+    (!Array.isArray(state.ownedBusinesses) || state.ownedBusinesses.length === 0)
   );
 }
 
@@ -449,11 +492,19 @@ export function shouldRestoreCloudSave(cloudSave) {
       ? Object.keys(cloudSave.holdings).length
       : 0;
   const localHoldingsCount = Object.keys(state.holdings || {}).length;
+  const cloudBusinessesCount =
+    cloudSave.businesses && typeof cloudSave.businesses === 'object'
+      ? Object.keys(cloudSave.businesses).length
+      : 0;
+  const localBusinessesCount = Array.isArray(state.ownedBusinesses) ? state.ownedBusinesses.length : 0;
 
   if (cloudEarned > state.totalEarned) {
     return true;
   }
   if (cloudHoldingsCount > 0 && localHoldingsCount === 0 && cloudEarned >= state.totalEarned) {
+    return true;
+  }
+  if (cloudBusinessesCount > 0 && localBusinessesCount === 0 && cloudEarned >= state.totalEarned) {
     return true;
   }
   return false;
@@ -537,11 +588,37 @@ export function applyCloudSave(cloudSave) {
     });
   }
 
+  if (cloudSave.businesses && typeof cloudSave.businesses === 'object') {
+    const restoredBusinesses = [];
+    Object.keys(cloudSave.businesses).forEach(function (businessId) {
+      const cfg = getBusinessConfigByIdOrName(businessId);
+      const entry = cloudSave.businesses[businessId];
+      if (!cfg || !entry || typeof entry !== 'object') return;
+      const count = Math.floor(Number(entry.count));
+      const incomePerHour = Number(entry.incomePerHour);
+      if (Number.isFinite(count) && count >= 1 && Number.isFinite(incomePerHour) && incomePerHour >= 0) {
+        restoredBusinesses.push({
+          id: cfg.id,
+          category: cfg.name,
+          count: count,
+          incomePerHour: Math.round(incomePerHour * 100) / 100,
+          purchasedAt: Number.isFinite(cloudSeen) && cloudSeen > 0 ? Math.floor(cloudSeen) : Date.now()
+        });
+      }
+    });
+    state.ownedBusinesses = restoredBusinesses;
+  }
+
+  runtime.businessYieldCarry = 0;
   writeSaveImmediate({ skipCloudSync: true, preserveLastSeen: true });
   renderStats();
   renderUpgrades();
   renderProfileStats();
   renderInvestingScreen();
+  renderBusinessCompanies();
+  if (businessCategoryScreen && !businessCategoryScreen.hidden) {
+    renderBusinessCategoryScreen();
+  }
   if (state.selectedAssetId) {
     renderAssetDetailScreen();
   }

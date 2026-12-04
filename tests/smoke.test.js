@@ -679,11 +679,10 @@ test('Donat Cart Investasi & Usaha memiliki struktur animasi, pulse CSS, dan API
   assert.ok(businessHtml.includes('id="business-donut-wrap"'));
   assert.ok(businessHtml.includes('id="business-donut-svg"'));
   assert.ok(businessHtml.includes('id="business-donut-center-value"'));
-  assert.ok(businessHtml.includes('data-target-pct="72.5"'));
-  assert.ok(businessHtml.includes('data-target-pct="26.8"'));
-  assert.ok(businessHtml.includes('data-target-pct="0.7"'));
+  assert.equal(businessHtml.includes('data-target-pct='), false);
   assert.ok(businessCss.includes('business-donut-pulse'));
   assert.ok(businessCss.includes('.business-donut-wrap.is-updating'));
+  assert.ok(businessCss.includes('.business-donut__segment--other { stroke: #94A3B8; }'));
   assert.ok(businessCss.includes('.business-donut__segment { transition: none; }'));
 
   assert.equal(game.animateBusinessDonut({ fromZero: true }), false);
@@ -735,3 +734,133 @@ test('Tab Usaha menghitung ringkasan dinamis dari ownedBusinesses dan bebas elem
     game.state.ownedBusinesses = prevOwned;
   }
 });
+
+test('Tab Usaha: katalog berjenjang, alur beli/ekspansi, pendapatan pasif & luring, reset data, dan sinkronisasi awan berfungsi utuh', function () {
+  mockStorage.clear();
+  game.resetAllData();
+
+  // 1. Katalog 11 kategori terurut naik secara logis dan MODULE_PREVIEWS.Business sudah dibersihkan
+  assert.equal(game.CONFIG.MODULE_PREVIEWS.Business, undefined);
+  assert.equal(game.CONFIG.BUSINESS_CATEGORIES.length, 11);
+  for (let i = 1; i < game.CONFIG.BUSINESS_CATEGORIES.length; i += 1) {
+    assert.ok(
+      game.CONFIG.BUSINESS_CATEGORIES[i].baseCost > game.CONFIG.BUSINESS_CATEGORIES[i - 1].baseCost,
+      'Harga kategori bisnis ke-' + i + ' harus lebih besar dari kategori sebelumnya'
+    );
+    assert.ok(
+      game.CONFIG.BUSINESS_CATEGORIES[i].baseIncomePerHour >
+        game.CONFIG.BUSINESS_CATEGORIES[i - 1].baseIncomePerHour,
+      'Arus kas kategori bisnis ke-' + i + ' harus meningkat seiring jenjang harga'
+    );
+  }
+
+  // 2. Pembelian ditolak bila saldo belum cukup, berhasil & mengurangi saldo saat cukup, serta menaikkan harga unit ke-2
+  game.state.balance = 4999;
+  assert.equal(game.buyBusiness('Toko'), false);
+  assert.equal(game.state.ownedBusinesses.length, 0);
+
+  game.state.balance = 15000;
+  assert.equal(game.getBusinessNextUnitCost('Toko'), 5000);
+  assert.equal(game.buyBusiness('Toko'), true);
+  assert.equal(game.state.balance, 10000);
+  assert.equal(game.state.ownedBusinesses.length, 1);
+  assert.equal(game.state.ownedBusinesses[0].count, 1);
+  assert.equal(game.state.ownedBusinesses[0].incomePerHour, 600);
+  assert.equal(game.getTotalBusinessHourlyIncome(), 600);
+
+  // Ekspansi unit ke-2 pada kategori Toko: biaya 5000 * 1.15 = 5750
+  assert.equal(game.getBusinessNextUnitCost('Toko'), 5750);
+  assert.equal(game.buyBusiness('bisnis_toko'), true);
+  assert.equal(game.state.balance, 4250);
+  assert.equal(game.state.ownedBusinesses.length, 1, 'Ekspansi tidak menduplikasi entri kategori');
+  assert.equal(game.state.ownedBusinesses[0].count, 2);
+  assert.equal(game.state.ownedBusinesses[0].incomePerHour, 1200);
+  assert.equal(game.getBusinessDashboardSummary().uniqueCategoryCount, 1);
+
+  // 3. Loop pendapatan pasif per detik mengakumulasi arus kas usaha (mis. $3.600/jam = $1/detik)
+  game.state.ownedBusinesses = [
+    { id: 'bisnis_toko', category: 'Toko', count: 6, incomePerHour: 3600 }
+  ];
+  game.state.balance = 100;
+  game.state.totalEarned = 100;
+  game.runtime.businessYieldCarry = 0;
+  game.runPassiveTick();
+  assert.equal(game.state.balance, 101);
+  assert.equal(game.state.totalEarned, 101);
+
+  // 4. Penghasilan luring saat loadState menyertakan arus kas usaha ($3.600/jam = $1/dtk, offline 120 dtk * efisiensi 50% = +$60)
+  const twoMinutesAgo = Date.now() - 120 * 1000;
+  mockStorage.setItem(
+    game.CONFIG.STORAGE_KEY,
+    JSON.stringify({
+      version: 2,
+      balance: 200,
+      totalEarned: 200,
+      totalTaps: 5,
+      upgrades: { gloves: 0, tap_machine: 0, auto_team: 0 },
+      ownedBusinesses: [{ id: 'bisnis_toko', category: 'Toko', count: 6, incomePerHour: 3600 }],
+      holdings: {},
+      lastPrices: {},
+      startDate: twoMinutesAgo,
+      lastSeen: twoMinutesAgo
+    })
+  );
+  game.loadState();
+  assert.ok(game.state.balance >= 259 && game.state.balance <= 261);
+
+  // 5. Payload Firestore & pemulihan awan menyertakan subkoleksi businesses, serta resetAllData mengosongkan ownedBusinesses
+  const stamp = { _type: 'serverTimestamp' };
+  const bizPayload = game.buildOwnedBusinessPayload(
+    'abc_123',
+    'bisnis_bank',
+    { category: 'Bank', count: 3.8, incomePerHour: 243000000.456 },
+    stamp
+  );
+  assert.deepEqual(Object.keys(bizPayload).sort(), [
+    'businessId',
+    'category',
+    'count',
+    'incomePerHour',
+    'updatedAt',
+    'userId'
+  ]);
+  assert.equal(bizPayload.count, 3);
+  assert.equal(bizPayload.incomePerHour, 243000000.46);
+
+  const localCloudSnap = game.getCloudSaveSnapshot();
+  assert.deepEqual(localCloudSnap.businesses.bisnis_toko, {
+    category: 'Toko',
+    count: 6,
+    incomePerHour: 3600
+  });
+
+  // Reset Semua Data harus membersihkan ownedBusinesses sampai tuntas
+  game.resetAllData();
+  assert.deepEqual(game.state.ownedBusinesses, []);
+  assert.equal(game.runtime.businessYieldCarry, 0);
+
+  // Pemulihan dari awan harus mengembalikan ownedBusinesses
+  const cloudWithBusinesses = {
+    version: 2,
+    balance: 50000,
+    totalTaps: 10,
+    totalEarned: 100000,
+    upgrades: { gloves: 1, tap_machine: 0, auto_team: 0 },
+    milestones: [],
+    settings: { sound: true, haptic: true },
+    startDate: 1700000000000,
+    clientSavedAt: Date.now() + 5000,
+    holdings: {},
+    businesses: {
+      bisnis_taksi: { category: 'Taksi', count: 2, incomePerHour: 6400 }
+    }
+  };
+  assert.equal(game.shouldRestoreCloudSave(cloudWithBusinesses), true);
+  assert.equal(game.applyCloudSave(cloudWithBusinesses), true);
+  assert.equal(game.state.ownedBusinesses.length, 1);
+  assert.equal(game.state.ownedBusinesses[0].id, 'bisnis_taksi');
+  assert.equal(game.state.ownedBusinesses[0].category, 'Taksi');
+  assert.equal(game.state.ownedBusinesses[0].count, 2);
+  assert.equal(game.state.ownedBusinesses[0].incomePerHour, 6400);
+});
+

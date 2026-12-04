@@ -276,6 +276,7 @@
 .business-donut__segment--power { stroke: #2563EB; }
 .business-donut__segment--store { stroke: #7C3AED; }
 .business-donut__segment--factory { stroke: #0891B2; }
+.business-donut__segment--other { stroke: #94A3B8; }
 
 .business-donut__segment.is-active {
   opacity: 1;
@@ -478,6 +479,9 @@
 }
 
 .business-company-card {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
   padding: 14px 16px;
   border: 1px solid var(--border-light);
   border-radius: 16px;
@@ -494,14 +498,21 @@
 .business-company-card__icon {
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
-  flex: 0 0 42px;
-  border-radius: 11px;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  border-radius: 12px;
   color: #2563EB;
-  background: #EAF1FC;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-light);
   font-size: 16px;
   font-weight: 800;
+}
+
+.business-company-card__icon svg {
+  width: 30px;
+  height: 30px;
+  display: block;
 }
 
 .business-company-card__identity {
@@ -538,7 +549,7 @@
 }
 
 .business-company-card__right strong {
-  color: var(--text-dark);
+  color: var(--positive-text);
   font-size: 14px;
   font-weight: 800;
 }
@@ -547,6 +558,58 @@
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 600;
+}
+
+.business-company-card__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-light);
+}
+
+.business-company-card__next-info {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted-strong);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.business-company-card__expand-btn {
+  appearance: none;
+  flex-shrink: 0;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid #BFDBFE;
+  border-radius: 10px;
+  background: #EFF6FF;
+  color: #1D4ED8;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 140ms ease, transform 120ms ease, opacity 140ms ease;
+}
+
+.business-company-card__expand-btn:hover:not(:disabled) {
+  background: #DBEAFE;
+}
+
+.business-company-card__expand-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.business-company-card__expand-btn:disabled {
+  background: var(--surface-subtle);
+  border-color: var(--border-light);
+  color: var(--text-muted);
+  cursor: not-allowed;
 }
 
 /* Status Kosong Perusahaan Saya */
@@ -627,7 +690,7 @@
 
 /* Pemilih kategori bisnis baru */
 .business-category-screen {
-  background: var(--surface-white);
+  background: var(--surface-subtle);
 }
 
 .business-category-scroll {
@@ -636,7 +699,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  padding: calc(18px + env(safe-area-inset-top, 0px)) 16px 28px;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 16px 24px;
   scrollbar-width: none;
 }
 
@@ -648,6 +711,13 @@
   margin: 2px 0 16px;
 }
 
+.business-category-header__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
 .business-category-title {
   color: var(--text-dark);
   font-size: 19px;
@@ -656,9 +726,35 @@
   letter-spacing: -0.02em;
 }
 
+.business-category-balance-pill {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--surface-white);
+  border: 1px solid var(--border-light);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  font-variant-numeric: tabular-nums;
+}
+
+.business-category-balance-pill__label {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted-strong);
+}
+
+.business-category-balance-pill__value {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-dark);
+}
+
 .business-category-subtitle {
-  margin-top: 4px;
+  margin-top: 6px;
   font-size: 12.5px;
+  line-height: 1.45;
   font-weight: 500;
   color: var(--text-muted-strong);
 }
@@ -671,11 +767,12 @@
 }
 
 .business-category-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   min-width: 0;
-  min-height: 178px;
+  min-height: 186px;
   padding: 13px;
   border: 1px solid var(--border-light);
   border-radius: 16px;
@@ -707,6 +804,20 @@
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
 }
 
+.business-category-card__badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #EFF6FF;
+  border: 1px solid #BFDBFE;
+  color: #1D4ED8;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .business-category-card__art {
   display: grid;
   place-items: center;
@@ -719,8 +830,8 @@
 }
 
 .business-category-card__art svg {
-  width: 55px;
-  height: 55px;
+  width: 52px;
+  height: 52px;
   overflow: visible;
 }
 
@@ -728,7 +839,7 @@
   display: block;
   width: 100%;
   min-height: 20px;
-  margin: 0 0 7px;
+  margin: 0 0 6px;
   font-size: 13px;
   line-height: 1.3;
   font-weight: 800;
@@ -747,12 +858,106 @@
 .business-category-card__price {
   display: block;
   width: 100%;
-  color: var(--text-muted-strong);
-  font-size: 11px;
+  color: var(--text-dark);
+  font-size: 12px;
   line-height: 1.35;
-  font-weight: 700;
+  font-weight: 800;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
+}
+
+.business-category-card__yield {
+  display: block;
+  width: 100%;
+  margin-top: 3px;
+  color: var(--positive-text);
+  font-size: 11px;
+  line-height: 1.3;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Panel Konfirmasi Pendirian Usaha di Bawah Pemilih Kategori */
+.business-category-footer {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px;
+  background: var(--surface-white);
+  border-top: 1px solid var(--border-light);
+  box-shadow: 0 -6px 18px rgba(15, 23, 42, 0.06);
+}
+
+.business-category-footer[hidden] {
+  display: none !important;
+}
+
+.business-category-footer__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.business-category-footer__titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.business-category-footer__name {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text-dark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.business-category-footer__income {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--positive-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.business-category-footer__owned {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.business-buy-btn {
+  appearance: none;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.24);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 120ms ease, opacity 140ms ease, background 140ms ease;
+}
+
+.business-buy-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.business-buy-btn:disabled {
+  background: #E2E8F0;
+  color: var(--text-muted-strong);
+  box-shadow: none;
+  cursor: not-allowed;
 }
 
 @media (max-width: 360px) {
@@ -784,7 +989,7 @@
   }
 
   .business-category-card {
-    min-height: 170px;
+    min-height: 176px;
     padding: 11px;
   }
 
@@ -793,7 +998,7 @@
   }
 
   .business-category-card__price {
-    font-size: 10px;
+    font-size: 11px;
   }
 }
 
@@ -812,6 +1017,8 @@
 @media (prefers-reduced-motion: reduce) {
   .business-start-btn,
   .business-empty-state__btn,
+  .business-company-card__expand-btn,
+  .business-buy-btn,
   .business-composition-row,
   .business-category-card,
   .business-donut__segment { transition: none; }

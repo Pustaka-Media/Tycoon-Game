@@ -715,7 +715,7 @@
   height: 68px;
   margin: 0 auto 8px;
   border-radius: 14px;
-  background: #F4F6FA;
+  background: var(--surface-subtle);
 }
 
 .business-category-card__art svg {

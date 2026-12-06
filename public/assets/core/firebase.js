@@ -29,11 +29,14 @@ let cloudSyncTimer = null;
 let cloudPortfolioSyncTimer = null;
 let unsubSaveSnapshot = null;
 let unsubHoldingsSnapshot = null;
+let unsubBusinessesSnapshot = null;
 let lastSyncedClientAt = 0;
 let lastAppliedCloudClientAt = 0;
 let knownCloudHoldingIds = null;
+let knownCloudBusinessIds = null;
 let latestRealtimeSaveData = null;
 let latestRealtimeHoldingsMap = null;
+let latestRealtimeBusinessesMap = null;
 
 const authListeners = new Set();
 
@@ -148,6 +151,18 @@ export function buildPlayerSavePayload(uid, snapshot, timestampValue) {
 }
 
 /**
+ * Memastikan string ID usaha memenuhi pola keamanan blueprint & rules.
+ */
+export function isValidBusinessId(businessId) {
+  return (
+    typeof businessId === 'string' &&
+    businessId.length > 0 &&
+    businessId.length <= CONFIG.BUSINESS_ID_MAX_LEN &&
+    VALID_ID_REGEX.test(businessId)
+  );
+}
+
+/**
  * Menyusun payload satu posisi portofolio sesuai entitas PortfolioHolding.
  */
 export function buildPortfolioHoldingPayload(uid, assetId, holding, timestampValue) {
@@ -171,6 +186,43 @@ export function buildPortfolioHoldingPayload(uid, assetId, holding, timestampVal
     assetId: assetId,
     units: Math.floor(units),
     avgEntry: Math.round(avgEntry * 100) / 100,
+    updatedAt: timestampValue
+  };
+}
+
+/**
+ * Menyusun payload satu kategori usaha sesuai entitas OwnedBusiness.
+ */
+export function buildOwnedBusinessPayload(uid, businessId, business, timestampValue) {
+  if (
+    !isValidFirebaseUserId(uid) ||
+    !isValidBusinessId(businessId) ||
+    !business ||
+    typeof business !== 'object'
+  ) {
+    return null;
+  }
+
+  const rawCategory = typeof business.category === 'string' ? business.category.trim() : '';
+  const category = rawCategory.slice(0, CONFIG.BUSINESS_CATEGORY_MAX_LEN);
+  const count = Number(business.count);
+  const incomePerHour = Number(business.incomePerHour);
+  if (
+    !category ||
+    !Number.isFinite(count) ||
+    Math.floor(count) < 1 ||
+    !Number.isFinite(incomePerHour) ||
+    incomePerHour < 0
+  ) {
+    return null;
+  }
+
+  return {
+    userId: uid,
+    businessId: businessId,
+    category: category,
+    count: Math.floor(count),
+    incomePerHour: Math.round(incomePerHour * 100) / 100,
     updatedAt: timestampValue
   };
 }
@@ -240,8 +292,13 @@ function detachRealtimeListeners() {
     unsubHoldingsSnapshot();
     unsubHoldingsSnapshot = null;
   }
+  if (typeof unsubBusinessesSnapshot === 'function') {
+    unsubBusinessesSnapshot();
+    unsubBusinessesSnapshot = null;
+  }
   latestRealtimeSaveData = null;
   latestRealtimeHoldingsMap = null;
+  latestRealtimeBusinessesMap = null;
 }
 
 async function testConnection() {
@@ -311,6 +368,33 @@ function extractHoldingsMapFromSnapshot(holdingsSnap) {
   return holdings;
 }
 
+function extractBusinessesMapFromSnapshot(businessesSnap) {
+  const businesses = {};
+  if (!businessesSnap || !Array.isArray(businessesSnap.docs)) return businesses;
+  businessesSnap.docs.forEach(function (docSnap) {
+    const data = docSnap.data();
+    const businessId = data && typeof data.businessId === 'string' ? data.businessId : docSnap.id;
+    const category = data && typeof data.category === 'string' ? data.category.trim() : '';
+    const count = Number(data && data.count);
+    const incomePerHour = Number(data && data.incomePerHour);
+    if (
+      isValidBusinessId(businessId) &&
+      category &&
+      Number.isFinite(count) &&
+      Math.floor(count) >= 1 &&
+      Number.isFinite(incomePerHour) &&
+      incomePerHour >= 0
+    ) {
+      businesses[businessId] = {
+        category: category.slice(0, CONFIG.BUSINESS_CATEGORY_MAX_LEN),
+        count: Math.floor(count),
+        incomePerHour: Math.round(incomePerHour * 100) / 100
+      };
+    }
+  });
+  return businesses;
+}
+
 function attachRealtimeListeners(user, onRealtimeUpdate) {
   detachRealtimeListeners();
   if (!firebaseSdk || !dbInstance || !user || !user.emailVerified || typeof onRealtimeUpdate !== 'function') {
@@ -322,14 +406,19 @@ function attachRealtimeListeners(user, onRealtimeUpdate) {
   const { doc, collection, query, where, onSnapshot } = firebaseSdk.firestore;
   const savePath = 'playerSaves/' + uid;
   const holdingsPath = 'playerSaves/' + uid + '/holdings';
+  const businessesPath = 'playerSaves/' + uid + '/businesses';
   const saveRef = doc(dbInstance, 'playerSaves', uid);
   const holdingsQuery = query(
     collection(dbInstance, 'playerSaves', uid, 'holdings'),
     where('userId', '==', uid)
   );
+  const businessesQuery = query(
+    collection(dbInstance, 'playerSaves', uid, 'businesses'),
+    where('userId', '==', uid)
+  );
 
   function maybeEmitUpdate() {
-    if (!latestRealtimeSaveData || !latestRealtimeHoldingsMap) return;
+    if (!latestRealtimeSaveData || !latestRealtimeHoldingsMap || !latestRealtimeBusinessesMap) return;
     const cloudClientAt = Number(latestRealtimeSaveData.clientSavedAt) || 0;
     if (cloudClientAt > 0 && (cloudClientAt <= lastSyncedClientAt || cloudClientAt <= lastAppliedCloudClientAt)) {
       return;
@@ -339,7 +428,8 @@ function attachRealtimeListeners(user, onRealtimeUpdate) {
     }
     onRealtimeUpdate(
       Object.assign({}, latestRealtimeSaveData, {
-        holdings: Object.assign({}, latestRealtimeHoldingsMap)
+        holdings: Object.assign({}, latestRealtimeHoldingsMap),
+        businesses: Object.assign({}, latestRealtimeBusinessesMap)
       })
     );
   }
@@ -370,6 +460,21 @@ function attachRealtimeListeners(user, onRealtimeUpdate) {
     },
     function (error) {
       handleFirestoreError(error, OperationType.LIST, holdingsPath);
+    }
+  );
+
+  unsubBusinessesSnapshot = onSnapshot(
+    businessesQuery,
+    function (querySnap) {
+      if (querySnap.metadata && querySnap.metadata.hasPendingWrites) {
+        return;
+      }
+      latestRealtimeBusinessesMap = extractBusinessesMapFromSnapshot(querySnap);
+      knownCloudBusinessIds = new Set(Object.keys(latestRealtimeBusinessesMap));
+      maybeEmitUpdate();
+    },
+    function (error) {
+      handleFirestoreError(error, OperationType.LIST, businessesPath);
     }
   );
 }
@@ -413,6 +518,7 @@ export async function initFirebase(onCloudDataLoaded, onRealtimeUpdate) {
       authMod.onAuthStateChanged(authInstance, async function (user) {
         currentAuthUser = user || null;
         knownCloudHoldingIds = null;
+        knownCloudBusinessIds = null;
         lastSyncedClientAt = 0;
         lastAppliedCloudClientAt = 0;
         detachRealtimeListeners();
@@ -463,13 +569,14 @@ export async function signInWithGoogle() {
 export async function signOutGoogle() {
   detachRealtimeListeners();
   knownCloudHoldingIds = null;
+  knownCloudBusinessIds = null;
   if (!firebaseSdk || !authInstance) return;
   const { signOut } = firebaseSdk.auth;
   await signOut(authInstance);
 }
 
 /**
- * Membaca data cadangan pemain & subkoleksi portofolio dari /playerSaves/{userId}.
+ * Membaca data cadangan pemain & subkoleksi portofolio serta usaha dari /playerSaves/{userId}.
  */
 export async function loadPlayerSaveFromCloud() {
   if (!firebaseSdk || !dbInstance || !currentAuthUser || !currentAuthUser.emailVerified) {
@@ -481,9 +588,14 @@ export async function loadPlayerSaveFromCloud() {
   const { doc, collection, query, where, getDoc, getDocs } = firebaseSdk.firestore;
   const savePath = 'playerSaves/' + uid;
   const holdingsPath = 'playerSaves/' + uid + '/holdings';
+  const businessesPath = 'playerSaves/' + uid + '/businesses';
   const saveRef = doc(dbInstance, 'playerSaves', uid);
   const holdingsQuery = query(
     collection(dbInstance, 'playerSaves', uid, 'holdings'),
+    where('userId', '==', uid)
+  );
+  const businessesQuery = query(
+    collection(dbInstance, 'playerSaves', uid, 'businesses'),
     where('userId', '==', uid)
   );
 
@@ -492,6 +604,7 @@ export async function loadPlayerSaveFromCloud() {
     const snap = await getDoc(saveRef);
     if (!snap.exists()) {
       knownCloudHoldingIds = new Set();
+      knownCloudBusinessIds = new Set();
       return null;
     }
     saveData = snap.data();
@@ -510,7 +623,17 @@ export async function loadPlayerSaveFromCloud() {
     return null;
   }
 
-  return Object.assign({}, saveData, { holdings: holdingsMap });
+  let businessesMap = {};
+  try {
+    const businessesSnap = await getDocs(businessesQuery);
+    businessesMap = extractBusinessesMapFromSnapshot(businessesSnap);
+    knownCloudBusinessIds = new Set(Object.keys(businessesMap));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, businessesPath);
+    return null;
+  }
+
+  return Object.assign({}, saveData, { holdings: holdingsMap, businesses: businessesMap });
 }
 
 async function fetchExistingCloudHoldingIds(uid) {
@@ -537,8 +660,32 @@ async function fetchExistingCloudHoldingIds(uid) {
   }
 }
 
+async function fetchExistingCloudBusinessIds(uid) {
+  if (knownCloudBusinessIds instanceof Set) {
+    return knownCloudBusinessIds;
+  }
+  const { collection, query, where, getDocs } = firebaseSdk.firestore;
+  const businessesPath = 'playerSaves/' + uid + '/businesses';
+  const businessesQuery = query(
+    collection(dbInstance, 'playerSaves', uid, 'businesses'),
+    where('userId', '==', uid)
+  );
+  try {
+    const snap = await getDocs(businessesQuery);
+    const ids = new Set();
+    snap.docs.forEach(function (docSnap) {
+      ids.add(docSnap.id);
+    });
+    knownCloudBusinessIds = ids;
+    return ids;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, businessesPath);
+    return new Set();
+  }
+}
+
 /**
- * Menulis data cadangan pemain dan seluruh posisi portofolio secara atomik ke Firestore.
+ * Menulis data cadangan pemain, posisi portofolio, dan unit usaha secara atomik ke Firestore.
  */
 export async function syncPlayerSaveToCloud(snapshot) {
   if (!firebaseSdk || !dbInstance || !currentAuthUser || !currentAuthUser.emailVerified) {
@@ -550,8 +697,11 @@ export async function syncPlayerSaveToCloud(snapshot) {
   if (!payload) return false;
 
   const existingIds = await fetchExistingCloudHoldingIds(uid);
+  const existingBusinessIds = await fetchExistingCloudBusinessIds(uid);
   const desiredHoldings =
     snapshot && snapshot.holdings && typeof snapshot.holdings === 'object' ? snapshot.holdings : {};
+  const desiredBusinesses =
+    snapshot && snapshot.businesses && typeof snapshot.businesses === 'object' ? snapshot.businesses : {};
 
   const ops = [];
   Object.keys(desiredHoldings).forEach(function (assetId) {
@@ -562,13 +712,31 @@ export async function syncPlayerSaveToCloud(snapshot) {
       serverTimestamp()
     );
     if (holdingPayload) {
-      ops.push({ type: 'set', assetId: assetId, data: holdingPayload });
+      ops.push({ collectionName: 'holdings', type: 'set', docId: assetId, data: holdingPayload });
     }
   });
 
   existingIds.forEach(function (existingId) {
     if (!Object.prototype.hasOwnProperty.call(desiredHoldings, existingId)) {
-      ops.push({ type: 'delete', assetId: existingId });
+      ops.push({ collectionName: 'holdings', type: 'delete', docId: existingId });
+    }
+  });
+
+  Object.keys(desiredBusinesses).forEach(function (businessId) {
+    const bizPayload = buildOwnedBusinessPayload(
+      uid,
+      businessId,
+      desiredBusinesses[businessId],
+      serverTimestamp()
+    );
+    if (bizPayload) {
+      ops.push({ collectionName: 'businesses', type: 'set', docId: businessId, data: bizPayload });
+    }
+  });
+
+  existingBusinessIds.forEach(function (existingBizId) {
+    if (!Object.prototype.hasOwnProperty.call(desiredBusinesses, existingBizId)) {
+      ops.push({ collectionName: 'businesses', type: 'delete', docId: existingBizId });
     }
   });
 
@@ -588,11 +756,11 @@ export async function syncPlayerSaveToCloud(snapshot) {
         opCount = 0;
       }
       const op = ops[i];
-      const hRef = doc(dbInstance, 'playerSaves', uid, 'holdings', op.assetId);
+      const subRef = doc(dbInstance, 'playerSaves', uid, op.collectionName, op.docId);
       if (op.type === 'set') {
-        firstBatch.set(hRef, op.data);
+        firstBatch.set(subRef, op.data);
       } else {
-        firstBatch.delete(hRef);
+        firstBatch.delete(subRef);
       }
       opCount += 1;
     }
@@ -602,10 +770,18 @@ export async function syncPlayerSaveToCloud(snapshot) {
     }
 
     const nextIds = new Set();
+    const nextBizIds = new Set();
     ops.forEach(function (op) {
-      if (op.type === 'set') nextIds.add(op.assetId);
+      if (op.type === 'set') {
+        if (op.collectionName === 'holdings') {
+          nextIds.add(op.docId);
+        } else if (op.collectionName === 'businesses') {
+          nextBizIds.add(op.docId);
+        }
+      }
     });
     knownCloudHoldingIds = nextIds;
+    knownCloudBusinessIds = nextBizIds;
     return true;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, savePath);
@@ -614,7 +790,7 @@ export async function syncPlayerSaveToCloud(snapshot) {
 }
 
 /**
- * Menghapus portofolio awan dan mengatur ulang progres pemain saat Reset Semua Data.
+ * Menghapus portofolio & usaha awan serta mengatur ulang progres pemain saat Reset Semua Data.
  */
 export async function resetCloudPlayerSave(snapshot) {
   if (cloudSyncTimer) {
@@ -625,7 +801,7 @@ export async function resetCloudPlayerSave(snapshot) {
     root.clearTimeout(cloudPortfolioSyncTimer);
     cloudPortfolioSyncTimer = null;
   }
-  const cleanSnapshot = Object.assign({}, snapshot || {}, { holdings: {} });
+  const cleanSnapshot = Object.assign({}, snapshot || {}, { holdings: {}, businesses: {} });
   return syncPlayerSaveToCloud(cleanSnapshot);
 }
 

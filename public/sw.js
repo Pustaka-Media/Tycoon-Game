@@ -2,7 +2,7 @@
    BUSINESS TYCOON TAP - SERVICE WORKER (OFFLINE CACHE-FIRST)
    ========================================================================== */
 
-const CACHE_NAME = 'business-tycoon-tap-v82';
+const CACHE_NAME = 'business-tycoon-tap-v84';
 const CORE_ASSETS = [
   './',
   './index.html',

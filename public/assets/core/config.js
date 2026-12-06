@@ -180,18 +180,6 @@ export const CONFIG = Object.freeze({
     }
   ],
   MODULE_PREVIEWS: {
-    Business: {
-      label: 'Usaha',
-      progress: 20,
-      iconId: 'icon-business',
-      description:
-        'Sistem pendirian dan pengelolaan unit usaha sedang disiapkan untuk ekspansi pendapatan.',
-      features: [
-        'Pembukaan gerai ritel dan kedai kopi pertama',
-        'Peningkatan kapasitas produksi dan manajer operasional',
-        'Laporan arus kas usaha per jam'
-      ]
-    },
     Items: {
       label: 'Toko',
       progress: 10,
@@ -217,6 +205,88 @@ export const CONFIG = Object.freeze({
       ]
     }
   },
+  BUSINESS_COST_GROWTH: 1.15,
+  BUSINESS_ID_MAX_LEN: 64,
+  BUSINESS_CATEGORY_MAX_LEN: 64,
+  BUSINESS_CATEGORIES: [
+    {
+      id: 'bisnis_toko',
+      name: 'Toko',
+      iconId: 'icon-biz-toko',
+      baseCost: 5000,
+      baseIncomePerHour: 600
+    },
+    {
+      id: 'bisnis_taksi',
+      name: 'Taksi',
+      iconId: 'icon-biz-taksi',
+      baseCost: 25000,
+      baseIncomePerHour: 3200
+    },
+    {
+      id: 'bisnis_pengiriman',
+      name: 'Pengiriman',
+      iconId: 'icon-biz-pengiriman',
+      baseCost: 120000,
+      baseIncomePerHour: 16000
+    },
+    {
+      id: 'bisnis_peternakan',
+      name: 'Peternakan',
+      iconId: 'icon-biz-peternakan',
+      baseCost: 600000,
+      baseIncomePerHour: 84000
+    },
+    {
+      id: 'bisnis_pabrik',
+      name: 'Pabrik',
+      iconId: 'icon-biz-pabrik',
+      baseCost: 3000000,
+      baseIncomePerHour: 450000
+    },
+    {
+      id: 'bisnis_konstruksi',
+      name: 'Konstruksi',
+      iconId: 'icon-biz-konstruksi',
+      baseCost: 15000000,
+      baseIncomePerHour: 2400000
+    },
+    {
+      id: 'bisnis_listrik',
+      name: 'Perusahaan Listrik',
+      iconId: 'icon-biz-listrik',
+      baseCost: 80000000,
+      baseIncomePerHour: 13600000
+    },
+    {
+      id: 'bisnis_bank',
+      name: 'Bank',
+      iconId: 'icon-biz-bank',
+      baseCost: 450000000,
+      baseIncomePerHour: 81000000
+    },
+    {
+      id: 'bisnis_teknologi',
+      name: 'Teknologi',
+      iconId: 'icon-biz-teknologi',
+      baseCost: 2500000000,
+      baseIncomePerHour: 475000000
+    },
+    {
+      id: 'bisnis_migas',
+      name: 'Minyak dan Gas',
+      iconId: 'icon-biz-migas',
+      baseCost: 15000000000,
+      baseIncomePerHour: 3000000000
+    },
+    {
+      id: 'bisnis_penerbangan',
+      name: 'Industri penerbangan',
+      iconId: 'icon-biz-penerbangan',
+      baseCost: 100000000000,
+      baseIncomePerHour: 22000000000
+    }
+  ],
   MILESTONES: [
     { id: 'taps_100', type: 'taps', threshold: 100, title: '100 Ketukan Pertama' },
     { id: 'taps_500', type: 'taps', threshold: 500, title: '500 Ketukan Aktif' },

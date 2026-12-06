@@ -66,7 +66,7 @@
   border: 1px solid rgba(22, 32, 48, 0.72);
   border-radius: 18px;
   padding: 16px 17px;
-  color: #F4F7FB;
+  color: #F8FAFC;
   background: linear-gradient(
     142deg,
     rgba(24, 6, 16, 0.90) 0%,
@@ -139,7 +139,7 @@
   font-size: 11.5px;
   font-weight: 800;
   letter-spacing: 0.06em;
-  color: #FBFCFE;
+  color: #FFFFFF;
   text-shadow: 0 1px 6px rgba(6, 10, 18, 0.65);
 }
 
@@ -150,7 +150,7 @@
   font-size: clamp(25px, 7.4vw, 35px);
   font-weight: 700;
   letter-spacing: -0.02em;
-  color: #FBFCFE;
+  color: #FFFFFF;
   font-variant-numeric: tabular-nums;
   overflow-wrap: break-word;
   text-shadow: 0 2px 12px rgba(5, 8, 16, 0.65);
@@ -178,7 +178,7 @@
   margin-top: 6px;
   font-size: 12px;
   font-weight: 800;
-  color: #FBFCFE;
+  color: #F8FAFC;
   font-variant-numeric: tabular-nums;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1029,7 +1029,8 @@
 
 /* Kartu Statistik Lipat Buka / Tertinggi / Terendah & Grid 2x2 Kripto/Forex */
 .detail-stats-drawer {
-  background-color: #F3F5F8;
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border-light);
   border-radius: 12px;
   overflow: hidden;
 }
@@ -1194,7 +1195,8 @@
   gap: 2px;
   padding: 3px;
   border-radius: 999px;
-  background-color: #F1F5F9;
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border-light);
   flex-shrink: 0;
 }
 

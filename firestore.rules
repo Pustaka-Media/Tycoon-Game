@@ -91,6 +91,17 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidOwnedBusiness(data, userId, businessId) {
+      return data.keys().hasAll(['userId', 'businessId', 'category', 'count', 'incomePerHour', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'businessId', 'category', 'count', 'incomePerHour', 'updatedAt'])
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && data.businessId is string && data.businessId == businessId && isValidAssetId(data.businessId)
+        && data.category is string && data.category.size() > 0 && data.category.size() <= 64
+        && data.count is int && data.count >= 1
+        && data.incomePerHour is number && data.incomePerHour >= 0
+        && data.updatedAt is timestamp;
+    }
+
     function hasOwnedParentSaveAfter(userId) {
       return existsAfter(/databases/$(database)/documents/playerSaves/$(userId))
         && getAfter(/databases/$(database)/documents/playerSaves/$(userId)).data.userId == request.auth.uid;
@@ -164,6 +175,27 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly(['units', 'avgEntry', 'updatedAt'])
           && hasOwnedParentSave(userId);
         allow delete: if isValidId(userId) && isValidAssetId(assetId)
+          && isVerifiedOwner(userId)
+          && hasOwnedParentSave(userId);
+      }
+
+      match /businesses/{businessId} {
+        allow get: if isValidId(userId) && isValidAssetId(businessId) && isVerifiedOwner(userId);
+        allow list: if isValidId(userId) && isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidAssetId(businessId)
+          && isVerifiedOwner(userId)
+          && isValidOwnedBusiness(incoming(), userId, businessId)
+          && incoming().updatedAt == request.time
+          && hasOwnedParentSaveAfter(userId);
+        allow update: if isValidId(userId) && isValidAssetId(businessId)
+          && isVerifiedOwner(userId)
+          && isValidOwnedBusiness(incoming(), userId, businessId)
+          && incoming().userId == existing().userId
+          && incoming().businessId == existing().businessId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'count', 'incomePerHour', 'updatedAt'])
+          && hasOwnedParentSave(userId);
+        allow delete: if isValidId(userId) && isValidAssetId(businessId)
           && isVerifiedOwner(userId)
           && hasOwnedParentSave(userId);
       }

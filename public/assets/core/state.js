@@ -50,6 +50,7 @@ let hasPendingPriceSave = false;
 // pendapatan investasi, kategori daftar ter-render, hook render Profil)
 export const runtime = {
   investmentYieldCarry: 0,
+  businessYieldCarry: 0,
   renderedListCategory: null,
   acknowledgedAffordableCount: 0,
   unseenMilestonesCount: 0,
@@ -102,6 +103,79 @@ export function calculateOfflineBonus(ratePerSecond, elapsedMs) {
   const bonus =
     Math.round(ratePerSecond * cappedSeconds * CONFIG.OFFLINE_EFFICIENCY * 100) / 100;
   return { bonus: bonus, seconds: cappedSeconds };
+}
+
+/**
+ * Mencari konfigurasi kategori usaha berdasarkan id atau nama kategori.
+ */
+export function getBusinessConfigByIdOrName(idOrName) {
+  if (typeof idOrName !== 'string') return null;
+  const trimmed = idOrName.trim();
+  if (!trimmed) return null;
+  const lower = trimmed.toLowerCase();
+  return (
+    CONFIG.BUSINESS_CATEGORIES.find(function (item) {
+      return item.id === trimmed || item.name.toLowerCase() === lower;
+    }) || null
+  );
+}
+
+function buildSanitizedBusinesses() {
+  if (!Array.isArray(state.ownedBusinesses)) return [];
+  const merged = new Map();
+  state.ownedBusinesses.forEach(function (entry) {
+    if (!entry || typeof entry !== 'object') return;
+    const rawKey =
+      typeof entry.id === 'string' && entry.id.trim()
+        ? entry.id.trim()
+        : typeof entry.category === 'string'
+          ? entry.category.trim()
+          : '';
+    if (!rawKey) return;
+    const cfg = getBusinessConfigByIdOrName(rawKey) || getBusinessConfigByIdOrName(entry.category);
+    const categoryName = cfg ? cfg.name : (typeof entry.category === 'string' ? entry.category.trim() : '');
+    if (!categoryName) return;
+    const count = Math.max(1, Math.floor(Number(entry.count) || 1));
+    const fallbackIncome = cfg ? cfg.baseIncomePerHour * count : 0;
+    const rawIncome = Number(entry.incomePerHour);
+    const incomePerHour =
+      Number.isFinite(rawIncome) && rawIncome >= 0
+        ? Math.round(rawIncome * 100) / 100
+        : Math.round(fallbackIncome * 100) / 100;
+    const purchasedAt = Number(entry.purchasedAt) || Date.now();
+    const mapKey = cfg ? cfg.id : categoryName;
+    const prev = merged.get(mapKey);
+    if (prev) {
+      prev.count += count;
+      prev.incomePerHour = Math.round((prev.incomePerHour + incomePerHour) * 100) / 100;
+    } else {
+      const cleanItem = {
+        category: categoryName,
+        count: count,
+        incomePerHour: incomePerHour,
+        purchasedAt: purchasedAt
+      };
+      if (cfg) {
+        cleanItem.id = cfg.id;
+      }
+      merged.set(mapKey, cleanItem);
+    }
+  });
+  return Array.from(merged.values());
+}
+
+function buildSanitizedBusinessesMap() {
+  const cleanMap = {};
+  buildSanitizedBusinesses().forEach(function (item) {
+    const cfg = getBusinessConfigByIdOrName(item.id || item.category);
+    if (!cfg) return;
+    cleanMap[cfg.id] = {
+      category: cfg.name,
+      count: item.count,
+      incomePerHour: item.incomePerHour
+    };
+  });
+  return cleanMap;
 }
 
 function buildSanitizedHoldings() {
@@ -161,7 +235,7 @@ export function writeSaveImmediate(options) {
       totalEarned: state.totalEarned,
       upgrades: Object.assign({}, state.upgrades),
       holdings: cleanHoldings,
-      ownedBusinesses: Array.isArray(state.ownedBusinesses) ? state.ownedBusinesses : [],
+      ownedBusinesses: buildSanitizedBusinesses(),
       lastPrices: cleanLastPrices,
       settings: Object.assign({}, state.settings),
       milestones: Object.assign({}, state.milestones),
@@ -214,7 +288,8 @@ export function getCloudSaveSnapshot() {
     clientSavedAt: Number.isFinite(Number(state.lastSeen)) && Number(state.lastSeen) > 0
       ? Math.floor(Number(state.lastSeen))
       : Date.now(),
-    holdings: buildSanitizedHoldings()
+    holdings: buildSanitizedHoldings(),
+    businesses: buildSanitizedBusinessesMap()
   };
 }
 

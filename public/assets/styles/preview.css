@@ -215,7 +215,7 @@
 
 .preview-card__btn--secondary {
   color: var(--text-dark);
-  background: #EDF2F7;
+  background: var(--surface-subtle);
   border: 1px solid var(--border-light);
   box-shadow: none;
 }
